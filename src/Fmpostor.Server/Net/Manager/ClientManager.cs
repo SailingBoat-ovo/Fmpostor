@@ -172,9 +172,12 @@ namespace Fmpostor.Server.Net.Manager
             }
             else
             {
+                // 没对上身份: 一般是登录 (HTTPS) 记下的 IP 和游戏连接 (UDP) 的 IP 不同,
+                // 比如 HTTPS 走了 CDN 而没拿到真实 IP, 或 HTTPS 走 IPv6、游戏走 IPv4。
                 _logger.LogInformation(
-                    "[加入] {Name} ({Ip}) PUID:(none)",
-                    name, clientIp);
+                    "[加入] {Name} ({Ip}) PUID:(none) — no login identity for this IP{Hint}",
+                    name, clientIp,
+                    deltaPort > 0 ? string.Empty : "; behind a CDN or with IPv6 players, enable delta ports so identities match by port");
             }
 
             // Every connection that came in on a delta port holds that port's lease while

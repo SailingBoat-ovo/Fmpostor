@@ -159,6 +159,12 @@ public sealed class TokenController : ControllerBase
             }
         }
 
+        _logger.LogInformation(
+            "[Token] Identity PUID={Puid} registered for IP {Ip}{Direct}",
+            puid,
+            actualIp,
+            string.IsNullOrEmpty(remoteIp) || string.Equals(remoteIp, actualIp, StringComparison.OrdinalIgnoreCase) ? string.Empty : " (direct " + remoteIp + ")");
+
         if (deltaPort > 0)
         {
             _identityService.RegisterByPort(deltaPort, puid, friendCode);

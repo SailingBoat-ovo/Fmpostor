@@ -6,6 +6,21 @@
 
 ## 中文
 
+### Max-800.2-20261129-fix3
+
+上一版本：Max-800.2-20261129-fix2。可在面板「自动更新」一键升级。
+
+#### 🪪 修复：服务器套 CDN 时玩家好友码 / PUID 显示为空
+
+- 玩家登录时（HTTPS 拿令牌）服务端按来访 IP 记下好友码和 PUID，进房时（UDP）再按 IP 对回去。域名挂在腾讯 EdgeOne 等 CDN 后面、再经过 nginx 时，以前读到的是 CDN 节点的 IP，进房时就对不上，面板「在线玩家」里好友码、FID、PUID 全是「-」，日志里是 `PUID:(none)`。
+- 现在优先读取 CDN 自己写入的真实访客 IP：`EO-Connecting-IP`（腾讯 EdgeOne）、`Ali-CDN-Real-IP`（阿里云 CDN）、`True-Client-IP`，原有的 `CF-Connecting-IP`（Cloudflare）保留。面板「操作日志」里的登录 IP 也会变成真实 IP。前提是 config.json 的 `WebAdmin` 里开启了 `TrustAllProxies`，或在 `TrustedProxies` 里填了前一跳代理（如本机 nginx 的 `127.0.0.1`）；两者默认都没开，此时只认直连 IP。
+- 日志：拿令牌时记录身份登记在哪个 IP 下；进房对不上身份时说明原因，并提示开启「多端口分配」。
+- 建议套了 CDN、或有玩家用 IPv6 的服务器开启「服务器选项 → 多端口分配」，并在防火墙 / 安全组放行对应 UDP 端口：每位玩家分到专属端口，按端口对身份，不受 CDN 和 IPv6 影响。
+
+#### 🧹 其他
+
+- 面板静态文件缓存版本号更新，升级后浏览器不会继续用旧的脚本。
+
 ### Max-800.2-20261129-fix2
 
 上一版本：Max-800.2-fix1-20261129。可在面板「自动更新」一键升级。
@@ -254,6 +269,21 @@
 ---
 
 ## English
+
+### Max-800.2-20261129-fix3
+
+Previous version: Max-800.2-20261129-fix2. Upgrade in one click from the panel's auto-update page.
+
+#### 🪪 Fix: empty friend codes / PUIDs when the server is behind a CDN
+
+- When a player logs in (HTTPS token request) the server records their friend code and PUID under the visiting IP, then matches it again when they join over UDP. With the domain behind a CDN such as Tencent EdgeOne and then nginx, the server used to read the CDN node's IP, so the join never matched: friend code, FID and PUID showed as "-" under Online players and the log said `PUID:(none)`.
+- The real visitor IP is now read first from the headers CDNs write themselves: `EO-Connecting-IP` (Tencent EdgeOne), `Ali-CDN-Real-IP` (Aliyun CDN) and `True-Client-IP`, alongside the existing `CF-Connecting-IP` (Cloudflare). Login IPs in the panel's audit log become real IPs too. This needs `TrustAllProxies` enabled under `WebAdmin` in config.json, or the previous hop (e.g. `127.0.0.1` for a local nginx) listed in `TrustedProxies`; both are off by default, in which case only the direct IP is used.
+- Logging: the token request logs which IP the identity was registered under; an unmatched join explains why and suggests enabling delta ports.
+- Servers behind a CDN, or with IPv6 players, should enable Server options → Delta ports and open those UDP ports in the firewall / security group: each player gets a dedicated port and identities match by port, independent of CDNs and IPv6.
+
+#### 🧹 Other
+
+- The panel's static-file cache version was bumped so browsers stop using the old script after an upgrade.
 
 ### Max-800.2-20261129-fix2
 

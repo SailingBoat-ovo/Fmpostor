@@ -12,7 +12,7 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-800.2-20261129-fix2** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-800.2-20261129-fix3** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
@@ -142,7 +142,11 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 ### 📝 更新日志
 
-**Max-800.2-20261129-fix2**（最新）
+**Max-800.2-20261129-fix3**（最新）
+
+- 🪪 修复服务器套 CDN（如腾讯 EdgeOne）时玩家好友码 / PUID 显示为空；套 CDN 的服务器建议开启多端口分配
+
+**Max-800.2-20261129-fix2**
 
 - 💬 QQ 群命令全部可自定义（状态 / 帮助 / 订阅 / 退订 / 会话 ID，每组可多个）；所有 QQ 消息按 QQ Markdown 重新排版，另有纯文本模式
 
@@ -200,7 +204,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-800.2-20261129-fix2** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-800.2-20261129-fix3** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
@@ -313,7 +317,11 @@ Reverse-proxy port 443 to the server's port 22023 with Nginx or Caddy; see the u
 
 ### 📝 Changelog
 
-**Max-800.2-20261129-fix2** (latest)
+**Max-800.2-20261129-fix3** (latest)
+
+- 🪪 Fixed empty friend codes / PUIDs when the server is behind a CDN (e.g. Tencent EdgeOne); servers behind a CDN should enable delta ports
+
+**Max-800.2-20261129-fix2**
 
 - 💬 Every QQ group command is customisable (status / help / subscribe / unsubscribe / session ID, several each); all QQ messages redesigned for QQ Markdown, with a plain-text mode
 

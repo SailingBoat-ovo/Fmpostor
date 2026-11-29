@@ -12,8 +12,22 @@ namespace Fmpostor.Server.Http;
 public static class ClientIpHelper
 {
     /// <summary>
+    ///     Headers that a CDN edge writes itself with the address of the visitor it is serving.
+    ///     They are checked before X-Real-IP: behind CDN → nginx, nginx usually sets X-Real-IP to
+    ///     $remote_addr, which is the CDN node, not the player.
+    /// </summary>
+    private static readonly string[] CdnClientIpHeaders =
+    {
+        "CF-Connecting-IP", // Cloudflare
+        "EO-Connecting-IP", // Tencent EdgeOne
+        "Ali-CDN-Real-IP", // Aliyun CDN / DCDN
+        "True-Client-IP", // Akamai, Cloudflare Enterprise and others
+    };
+
+    /// <summary>
     ///     Returns the real client IP string for an HTTP request.
-    ///     Priority: CF-Connecting-IP → X-Real-IP → X-Forwarded-For (first entry) → RemoteIpAddress.
+    ///     Priority: CDN client-IP headers (see <see cref="CdnClientIpHeaders"/>) → X-Real-IP →
+    ///     X-Forwarded-For (first entry) → RemoteIpAddress.
     /// </summary>
     public static string GetClientIp(HttpRequest request, bool trustAllProxies = true, IReadOnlyCollection<string>? trustedProxies = null)
     {
@@ -24,17 +38,19 @@ public static class ClientIpHelper
             return Normalize(remoteIp);
         }
 
-        // Cloudflare is the most explicit source.
-        var cf = request.Headers["CF-Connecting-IP"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(cf) && IPAddress.TryParse(cf.Trim().Split(',')[0].Trim(), out _))
+        foreach (var header in CdnClientIpHeaders)
         {
-            return Normalize(cf.Trim().Split(',')[0].Trim());
+            var value = FirstIp(request.Headers[header].FirstOrDefault());
+            if (value != null)
+            {
+                return Normalize(value);
+            }
         }
 
-        var realIp = request.Headers["X-Real-IP"].FirstOrDefault();
-        if (!string.IsNullOrWhiteSpace(realIp) && IPAddress.TryParse(realIp.Trim().Split(',')[0].Trim(), out _))
+        var realIp = FirstIp(request.Headers["X-Real-IP"].FirstOrDefault());
+        if (realIp != null)
         {
-            return Normalize(realIp.Trim().Split(',')[0].Trim());
+            return Normalize(realIp);
         }
 
         var forwardedFor = request.Headers["X-Forwarded-For"].FirstOrDefault();
@@ -84,6 +100,17 @@ public static class ClientIpHelper
         }
 
         return false;
+    }
+
+    private static string? FirstIp(string? headerValue)
+    {
+        if (string.IsNullOrWhiteSpace(headerValue))
+        {
+            return null;
+        }
+
+        var first = headerValue.Split(',')[0].Trim();
+        return IPAddress.TryParse(first, out _) ? first : null;
     }
 
     private static string Normalize(string ip)
