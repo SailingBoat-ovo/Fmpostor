@@ -12,7 +12,7 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-800.1** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-800.2** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
@@ -142,7 +142,15 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 ### 📝 更新日志
 
-**Max-800.1-20261122**（最新）
+**Max-800.2-20261127**（最新）
+
+- 🐱 启动动画：代码猫把 FANCHUAN 大字左右对拉出来，按 Enter 可跳过
+- 🔍 面板选项搜索：顶栏搜索框可搜所有页面的选项，点结果直接跳到该项（`Ctrl+K`）
+- 🤖 AI 助手：面板流式输出、Agent 联网工具、按账号分开的上下文；游戏内 `/aichat` 用 Among Us 聊天富文本（加粗 / 字号 / 颜色 / 字重）回复，带上下文与联网，上下文条数在面板设置
+- 🔌 断线重连：只有网络掉线才保留位置（踢出 / 主动退出不保留）；房主重连（`Reconnect.HostReconnect`，默认关闭）；会议快结束时不再放人进来，避免卡住散会结算
+- 🔌 配合 NebulaResume v3.0
+
+**Max-800.1-20261122**
 
 - 🪪 修复好友代码获取：网关地址改用 80 端口（原 58080 端口已不可用）
 - 🔓 好友代码网关程序开源（[InnerslothGateway/](InnerslothGateway/)），附自建教程
@@ -184,7 +192,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-800.1** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-800.2** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
@@ -297,7 +305,15 @@ Reverse-proxy port 443 to the server's port 22023 with Nginx or Caddy; see the u
 
 ### 📝 Changelog
 
-**Max-800.1-20261122** (latest)
+**Max-800.2-20261127** (latest)
+
+- 🐱 Startup animation: code cats pull the FANCHUAN banner in from both sides; Enter skips it
+- 🔍 Settings search in the panel: the top-bar search box finds settings on every page and jumps straight to them (`Ctrl+K`)
+- 🤖 AI assistant: streaming panel replies, web tools for the Agent, per-account context; in-game `/aichat` replies use Among Us chat rich text (bold / size / colour / weight), with context and web search, and the context size is set in the panel
+- 🔌 Reconnect: only network drops keep a slot (kicks and leaving on purpose don't); host reconnect (`Reconnect.HostReconnect`, off by default); no joins at the very end of a meeting, so the room no longer gets stuck settling it
+- 🔌 Pairs with NebulaResume v3.0
+
+**Max-800.1-20261122**
 
 - 🪪 Fixed friend-code lookup: the gateway is now reached on port 80 (port 58080 no longer works)
 - 🔓 The friend-code gateway is now open source ([InnerslothGateway/](InnerslothGateway/)), with a self-hosting guide

@@ -30,6 +30,17 @@ namespace Fmpostor.Server.Net.State
             await _eventManager.CallAsync(new GamePlayerJoinedEvent(this, player));
         }
 
+        /// <summary>
+        ///     ⚠️ 测试期开关, 推送 / 发布前必须改成 <c>false</c>。
+        /// </summary>
+        /// <remarks>
+        ///     <c>true</c>: 被踢出的人(面板踢出、房主踢出、服务器主动断开)也保留重连位置,
+        ///     这样可以直接用踢出代替掉线来测试重连。
+        ///     <c>false</c>: 正式行为 —— 只有网络掉线保留位置, 踢出和主动退出都不保留。
+        ///     封禁在两种情况下都不保留。
+        /// </remarks>
+        private const bool KickReserveForTesting = false;
+
         private async ValueTask<bool> PlayerRemove(int playerId, bool isBan = false, bool fromKick = false, bool skipReserve = false, bool voluntaryLeave = false)
         {
             if (!_players.TryGetValue(playerId, out var pendingPlayer))
@@ -45,12 +56,9 @@ namespace Fmpostor.Server.Net.State
             // skipReserve is used by the grace-expiry path itself: it must tear
             // the slot down for real instead of reserving it a second time.
             //
-            // ★ fromKick 的排除可以被开发开关放开: 用踢出制造掉线来测试重连时,
-            //   需要被踢的人也能拿到保槽(否则 TryDeferReconnectSlot 根本不会被调用,
-            //   重连必然失败 —— 表现为"游戏已经开始")。
-            //   ⚠️ 默认 false: 生产环境里被踢的人不该保留位置。
-            //   封禁(isBan)永远不放开 —— 那是"你不许回来"。
-            var kickBlocksReserve = fromKick && !_reconnectConfig.DevAllowKickReserve;
+            // 被踢的人是否保槽, 由 KickReserveForTesting 决定(见其说明)。
+            //   封禁(isBan)永远不保槽 —— 那是"你不许回来"。
+            var kickBlocksReserve = fromKick && !KickReserveForTesting;
 
             // 一次尚未确认的重连在这里断开: 把它用掉的原保槽还回去(含模组状态),
             // 而不是再按这具新身体另建一个保槽 —— 新身体上还没有被恢复的状态。
@@ -78,6 +86,12 @@ namespace Fmpostor.Server.Net.State
 
             if (!skipReserve && !isBan && !kickBlocksReserve && !voluntaryLeave && TryDeferReconnectSlot(pendingPlayer, playerId))
             {
+                // 保槽的是房主: 房间不能没有房主, 立刻交给另一名在线玩家(见 HandOverHostForReconnectAsync)。
+                if (HostId == playerId)
+                {
+                    await HandOverHostForReconnectAsync(pendingPlayer);
+                }
+
                 return true;
             }
 

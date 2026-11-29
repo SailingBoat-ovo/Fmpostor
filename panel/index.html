@@ -9,8 +9,8 @@
   <!-- Max-800 Enterprise UI. CSP 基线：面板使用内联处理器与用户自定义服务器地址 -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https: ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>帆船控制台 · Among Us 服务器管理</title>
-  <link rel="stylesheet" href="css/style.css?v=8001122">
-  <link rel="stylesheet" href="css/mobile.css?v=8001122">
+  <link rel="stylesheet" href="css/style.css?v=8002132">
+  <link rel="stylesheet" href="css/mobile.css?v=8002132">
 </head>
 <body>
 
@@ -80,6 +80,11 @@
     <header class="topbar">
       <div class="brand"><span class="logo">⚓</span><span>帆船控制台</span></div>
       <span class="subtitle" id="headerInfo">未连接</span>
+      <div class="global-search" id="globalSearch">
+        <span class="gs-glass">🔍</span>
+        <input type="search" id="globalSearchInput" placeholder="搜索选项…" autocomplete="off" spellcheck="false" aria-label="搜索选项">
+        <kbd class="gs-kbd">Ctrl K</kbd>
+      </div>
       <div class="spacer"></div>
       <span class="conn-dot off" id="connDot" title="连接状态"></span>
       <span class="version-badge" id="versionDisplay">-</span>
@@ -776,6 +781,10 @@
                   <option value="reports">📢 举报</option>
                 </select>
                 <button class="btn btn-ghost btn-sm" onclick="clearAiContext()">🧹 清空上下文</button>
+                <span id="aiCtxInfo" class="ai-ctx-info"></span>
+                <div class="spacer" style="flex:1;"></div>
+                <label class="ai-opt" title="边生成边显示回复"><input type="checkbox" id="aiStreamToggle" checked onchange="onAiPrefChange()"> ⚡ 流式输出</label>
+                <label class="ai-opt" title="按需联网搜索（需在 AI 设置中开启联网总开关）"><input type="checkbox" id="aiWebToggle" checked onchange="onAiPrefChange()"> 🌐 联网搜索</label>
               </div>
               <div class="ai-chat-box" id="aiChatBox">
                 <div class="empty-state"><p>向 AI 提问吧！例如：<em>"分析最近的行为日志，找出可疑玩家"</em></p></div>
@@ -783,6 +792,7 @@
               <div style="display:flex;gap:8px;margin-top:10px;align-items:flex-start;">
                 <textarea id="aiChatInput" rows="2" placeholder="输入问题，Enter 发送，Shift+Enter 换行..." style="flex:1;resize:vertical;"></textarea>
                 <button class="btn btn-primary" id="aiSendBtn" onclick="sendAiChat()" style="margin-top:2px;">发送</button>
+                <button class="btn btn-ghost" id="aiStopBtn" onclick="stopAiStream()" style="margin-top:2px;display:none;">⏹ 停止</button>
               </div>
             </div>
           </div>
@@ -837,10 +847,23 @@
               <div class="form-row">
                 <div class="form-group"><label>游戏内 AI 聊天</label><select id="aiInGameEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
                 <div class="form-group"><label>默认模型（未单独设置时使用）</label><input type="text" id="aiModel" placeholder="glm-4.7-flash"></div>
-                <div class="form-group"><label>上下文条数</label><input type="number" id="aiMaxContext" min="1" max="100" value="20"></div>
+                <div class="form-group"><label>面板上下文条数</label><input type="number" id="aiMaxContext" min="0" max="100" value="20"></div>
                 <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveAiSettings()">保存</button></div>
               </div>
               <div class="form-group" style="margin-top:10px;"><label>System Prompt</label><textarea id="aiSystemPrompt" rows="3" placeholder="AI 的系统提示词..."></textarea></div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>🧠 上下文与游戏内输出</h3><span class="card-desc">上下文条数 = 记住最近多少条消息（你的问题和 AI 的回复各算一条），0 = 不带上下文</span></div>
+            <div class="card-body">
+              <div class="form-row">
+                <div class="form-group"><label>游戏内上下文条数（每位玩家）</label><input type="number" id="aiGameMaxContext" min="0" max="100" value="20"></div>
+                <div class="form-group"><label>游戏内闲置自动清空（分钟）</label><input type="number" id="aiGameCtxIdle" min="0" max="1440" value="30"><div style="font-size:11px;color:var(--text-muted);">玩家隔这么久没再 /aichat 就当作新话题；0 = 不自动清空</div></div>
+                <div class="form-group"><label>游戏内富文本输出</label><select id="aiGameRichText"><option value="true">开启</option><option value="false">关闭（纯文本）</option></select><div style="font-size:11px;color:var(--text-muted);">AI 用 Among Us 聊天支持的加粗/斜体/放大缩小/颜色/字重排版回复</div></div>
+                <div class="form-group"><label>游戏内联网搜索</label><select id="aiGameWebSearch"><option value="true">开启</option><option value="false">关闭</option></select><div style="font-size:11px;color:var(--text-muted);">同时受下方"联网搜索"总开关控制</div></div>
+                <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveAiSettings()">保存</button></div>
+              </div>
+              <div style="font-size:12px;color:var(--text-muted);line-height:1.7;">面板上下文按面板账号分开保存，普通对话与 Agent 任务互不干扰；玩家可在游戏里发送 /aichat clear 清空自己的上下文。上下文只保存在内存中，服务端重启后清空。</div>
             </div>
           </div>
           <div class="card">
@@ -851,7 +874,7 @@
                 <div class="form-group"><label>游戏内轮数</label><input type="number" id="aiLimInGameRounds" min="1" max="100" value="5"></div>
                 <div class="form-group"><label>面板非管理员窗口（秒）</label><input type="number" id="aiLimPanelSec" min="10" max="86400" value="100"></div>
                 <div class="form-group"><label>面板非管理员轮数</label><input type="number" id="aiLimPanelRounds" min="1" max="100" value="2"></div>
-                <div class="form-group"><label>联网搜索</label><select id="aiWebSearch"><option value="true">开启</option><option value="false">关闭</option></select><div style="font-size:11px;color:var(--text-muted);">开启=按需搜索：先判断是否需要联网（攻略/时效/事实类才搜），闲聊与身份问题不搜；关闭=永不联网</div></div>
+                <div class="form-group"><label>联网搜索（总开关）</label><select id="aiWebSearch"><option value="true">开启</option><option value="false">关闭</option></select><div style="font-size:11px;color:var(--text-muted);">开启=按需搜索：先判断是否需要联网（攻略/时效/事实类才搜），闲聊与身份问题不搜；关闭=永不联网</div></div>
               </div>
               <div style="font-size:12px;color:var(--text-muted);line-height:1.7;">示例：面板 100 秒 2 轮 = 非 Admin 用户 100 秒内发第 3 条会被拒绝。管理员不受面板轮数限制；设置保存在 webadmin_ai.json。</div>
             </div>
@@ -868,7 +891,7 @@
             </div>
           </div>
           <div class="card">
-            <div class="card-head"><h3>🎮 游戏内 AI 端点（自定义 API）</h3><span class="card-desc">玩家 /aichat 使用；自定义端点不支持联网搜索</span></div>
+            <div class="card-head"><h3>🎮 游戏内 AI 端点（自定义 API）</h3><span class="card-desc">玩家 /aichat 使用</span></div>
             <div class="card-body">
               <div class="form-row">
                 <div class="form-group"><label>API Key</label><input type="text" id="aiGameKey" placeholder="必填：你的 API Key" style="font-family:var(--mono);"></div>
@@ -1217,12 +1240,13 @@
       </div>
     </div>
   </div>
-  <script src="js/i18n.js?v=8001122"></script>
-  <script src="js/i18n-extra.js?v=8001122"></script>
-  <script src="js/i18n-extra2.js?v=8001122"></script>
-  <script src="js/i18n-extra3.js?v=8001122"></script>
-  <script src="js/i18n-extra4.js?v=8001122"></script>
-  <script src="js/app.js?v=8001122"></script>
-  <script src="js/mobile.js?v=8001122"></script>
+  <script src="js/i18n.js?v=8002132"></script>
+  <script src="js/i18n-extra.js?v=8002132"></script>
+  <script src="js/i18n-extra2.js?v=8002132"></script>
+  <script src="js/i18n-extra3.js?v=8002132"></script>
+  <script src="js/i18n-extra4.js?v=8002132"></script>
+  <script src="js/app.js?v=8002132"></script>
+  <script src="js/search.js?v=8002132"></script>
+  <script src="js/mobile.js?v=8002132"></script>
 </body>
 </html>

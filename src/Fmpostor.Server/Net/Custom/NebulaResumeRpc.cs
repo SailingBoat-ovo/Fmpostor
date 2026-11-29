@@ -124,9 +124,12 @@ namespace Fmpostor.Server.Net.Custom
         internal const int KindCapability = 9;
 
         /// <summary>
-        ///     Host -> all: meeting state, <c>[KindMeetingFlag, 0/1, timerMs, cooldownMs]</c>.
+        ///     Host -> all: meeting state,
+        ///     <c>[KindMeetingFlag, 0/1, timerMs, cooldownMs, meetingJoin, meetingState, discussionMs, votingMs]</c>.
         ///     1 while the host still shows the meeting or the exile/respawn scene.
-        ///     Older hosts send only two ints, which the size check above already skips.
+        ///     meetingState is the host's MeetingHud state (-1 = no meeting screen, i.e. the
+        ///     exile scene); discussionMs / votingMs are the time left in each phase.
+        ///     Older hosts send fewer ints; the extra fields are then simply unknown.
         /// </summary>
         internal const int KindMeetingFlag = 10;
 
@@ -263,9 +266,16 @@ namespace Fmpostor.Server.Net.Custom
 
             if (frame[0] == KindMeetingFlag)
             {
-                // [10, 0/1, timerMs, cooldownMs] —— 房主每秒广播的会议状态。
-                // 服务端只用它判断"散会流程(放逐动画、选出生点)何时真正结束";
-                // 只认房主本人(由 Game 侧校验)。
+                // [10, 0/1, timerMs, cooldownMs, 会议中进入, 会议阶段, 讨论剩余ms, 投票剩余ms]
+                //   —— 房主每秒广播的会议状态。服务端用它判断:
+                //   · 散会流程(放逐动画、选出生点)何时真正结束;
+                //   · 会议是不是已经快结束 / 正在结算(这时不再放人进来, 见 Game.MeetingGate)。
+                //   只认房主本人(由 Game 侧校验)。旧版房主没有后面几项。
+                if (frame.Length >= 8)
+                {
+                    game.NoteHostMeetingPhase(sender.Client.Id, frame[1] != 0, frame[5], frame[6], frame[7]);
+                }
+
                 game.NoteHostMeetingFlag(sender.Client.Id, frame[1] != 0);
                 return;
             }

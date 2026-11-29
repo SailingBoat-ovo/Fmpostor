@@ -92,17 +92,45 @@ namespace Fmpostor.Server.Net.State
                     return false;
                 }
 
-                // The host cannot normally be resumed: a resume always arrives on
-                // a new ClientId while HostId is keyed by ClientId, so host
-                // migration has already happened and the returning host could only
-                // come back as a normal player.
+                // 房主: 重连总是换一个新的 ClientId 回来, 而 HostId 按 ClientId 记,
+                //   所以房主身份没法还给他。HostReconnect 打开时, 保住房主的座位,
+                //   同时把房主交给另一名装了插件的在线玩家(PlayerRemove 里紧接着做),
+                //   原房主回来就是普通玩家。
+                //   必须有接任者: 补生成重连者身体的是房主的插件, 没人接任就没人能造身体。
+                //   开场动画阶段(Starting)不换房主, 那时房主还在分配职业。
                 //
-                // DevAllowHostReserve exists for two-client testing on one machine,
-                // where the tester is usually the host - without it no slot is ever
-                // created and the server answers "the game has already started".
-                if (HostId == playerId && !_reconnectConfig.DevAllowHostReserve)
+                // DevAllowHostReserve 用于单机双开测试(测试者通常就是房主):
+                //   有接任者时同样会换房主; 没有接任者时房间会暂时没有房主, 只用来观察保槽本身。
+                var isHost = HostId == playerId;
+                if (isHost && !_reconnectConfig.DevAllowHostReserve)
                 {
-                    return false;
+                    if (!_reconnectConfig.HostReconnect)
+                    {
+                        return false;
+                    }
+
+                    // 不能只认 GameStates.Started: 服务端要等【每个人】都有原版职业才切到 Started,
+                    //   NOS 局里这个条件常常一直不满足, 整局都停在 Starting(实测如此)。
+                    //   所以按"开局后过了多久"判断: 职业分配和开场动画都在开局后十几秒内完成。
+                    var sinceStart = DateTimeOffset.UtcNow - RoundStartingAt;
+                    if (GameState != GameStates.Started && sinceStart < HostHandoverMinRoundAge)
+                    {
+                        _logger.LogInformation(
+                            "Reconnect: host {Name} dropped {Seconds:F0}s after the round started (roles / intro still running); no slot kept.",
+                            player.Client.Name,
+                            sinceStart.TotalSeconds);
+                        RecordHostNotReserved(player, $"round only {sinceStart.TotalSeconds:F0}s old");
+                        return false;
+                    }
+
+                    if (FindHostSuccessor(playerId) == null)
+                    {
+                        _logger.LogInformation(
+                            "Reconnect: host {Name} dropped, but no other connected player has the reconnect add-on to take over; the host leaves normally.",
+                            player.Client.Name);
+                        RecordHostNotReserved(player, "no other player with the add-on to take over");
+                        return false;
+                    }
                 }
 
                 var control = player.Character;
@@ -136,7 +164,7 @@ namespace Fmpostor.Server.Net.State
                         player.Client.FriendCode ?? string.Empty,
                         player.Client.Connection.EndPoint.Address.ToString(),
                         player.Client.Name,
-                        isHost: false,
+                        isHost: isHost,
                         disconnectReason: "NetworkError",
                         DateTimeOffset.UtcNow,
                         out var slot) ||
@@ -185,6 +213,148 @@ namespace Fmpostor.Server.Net.State
             {
                 _logger.LogError(ex, "Reconnect: failed to defer removal of client {ClientId}.", playerId);
                 return false;
+            }
+        }
+
+        /// <summary>When the current round was started (StartGame).</summary>
+        internal DateTimeOffset RoundStartingAt { get; private set; }
+
+        /// <summary>
+        ///     The host is not handed over during the first seconds of a round, while
+        ///     roles are being assigned and the intro is playing.
+        /// </summary>
+        private static readonly TimeSpan HostHandoverMinRoundAge = TimeSpan.FromSeconds(15);
+
+        /// <summary>
+        ///     Writes why a dropped host did not keep a seat to the reconnect log, so it
+        ///     shows up in the panel instead of only in the console.
+        /// </summary>
+        private void RecordHostNotReserved(ClientPlayer player, string why)
+        {
+            try
+            {
+                _reconnectLogs.Record(
+                    "host_not_reserved",
+                    Code.Code,
+                    player.Client.Name,
+                    player.Client.FriendCode ?? string.Empty,
+                    player.Client.Puid ?? string.Empty,
+                    player.Client.Connection?.EndPoint?.Address?.ToString() ?? string.Empty,
+                    player.Character?.PlayerId ?? -1,
+                    player.Client.Id,
+                    detail: why);
+            }
+            catch
+            {
+                // Logging must never break the removal path.
+            }
+        }
+
+        /// <summary>
+        ///     Picks who takes over as host while the old host's seat is reserved.
+        /// </summary>
+        /// <remarks>
+        ///     只选真正能干活的人: 在线、不是在等重连的、已经有身体的, 并且上报过插件状态
+        ///     (说明装了断线重连插件, 能收补生成指令、能代投票)。活着的优先。
+        /// </remarks>
+        private ClientPlayer? FindHostSuccessor(int oldHostId)
+        {
+            ClientPlayer? best = null;
+
+            foreach (var p in _players.Values)
+            {
+                if (p.Client.Id == oldHostId ||
+                    p.IsAwaitingReconnect ||
+                    p.Client.Connection == null ||
+                    !p.Client.Connection.IsConnected ||
+                    p.Character == null ||
+                    !Reconnect.TryGetWireInfoForClient(p.Client.Id, out _))
+                {
+                    continue;
+                }
+
+                var alive = p.Character.PlayerInfo?.IsDead == false;
+                if (best == null || (alive && best.Character?.PlayerInfo?.IsDead != false))
+                {
+                    best = p;
+                    if (alive)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        ///     The host's seat was just reserved: give the host role to another player
+        ///     without telling the room that the old host left.
+        /// </summary>
+        /// <remarks>
+        ///     普通换房主靠的是"玩家离开"消息(里面带着新房主的 ClientId), 但这里不能让大家
+        ///     删掉原房主的身体 —— 他还要回来, NOS 也会把"有人离开"当成一次退场去判胜负。
+        ///     所以发一条"离开"消息, 离开的是一个房间里根本不存在的 ClientId: 客户端只会
+        ///     更新房主是谁, 找不到这个玩家也就什么都不删。
+        ///
+        ///     房间能力声明不清空: 新房主的插件每几秒会重新声明一次, 覆盖掉旧的;
+        ///     清空反而会让这几秒里其他人的重连被拒。
+        /// </remarks>
+        private async ValueTask HandOverHostForReconnectAsync(ClientPlayer oldHost)
+        {
+            var oldHostId = oldHost.Client.Id;
+            var successor = FindHostSuccessor(oldHostId);
+            if (successor == null)
+            {
+                // Only reachable with DevAllowHostReserve (solo test): nobody can host.
+                _logger.LogWarning(
+                    "Reconnect: host {Name} keeps a reserved seat but nobody can take over; the room has no host until they return.",
+                    oldHost.Client.Name);
+                return;
+            }
+
+            HostId = successor.Client.Id;
+            PreferredHostId = null;
+
+            // A client id nobody in this room has.
+            var phantomId = int.MaxValue;
+            while (_players.ContainsKey(phantomId))
+            {
+                phantomId--;
+            }
+
+            using (var packet = MessageWriter.Get(MessageType.Reliable))
+            {
+                WriteRemovePlayerMessage(packet, false, phantomId, DisconnectReason.ExitGame);
+                await SendToAllExceptAsync(packet, oldHostId);
+            }
+
+            _logger.LogInformation(
+                "Reconnect: host {OldName} (clientId {OldId}) dropped; {NewName} (clientId {NewId}) is the host now. The old host's seat is kept and they return as a normal player.",
+                oldHost.Client.Name,
+                oldHostId,
+                successor.Client.Name,
+                successor.Client.Id);
+
+            _reconnectLogs.Record(
+                "host_handover",
+                Code.Code,
+                oldHost.Client.Name,
+                oldHost.Client.FriendCode ?? string.Empty,
+                oldHost.Client.Puid ?? string.Empty,
+                oldHost.Client.Connection?.EndPoint?.Address?.ToString() ?? string.Empty,
+                oldHost.Character?.PlayerId ?? -1,
+                oldHostId,
+                successor.Client.Id,
+                detail: "new host: " + successor.Client.Name);
+
+            try
+            {
+                await _eventManager.CallAsync(new Fmpostor.Server.Events.GameHostChangedEvent(this, oldHost, successor));
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Reconnect: a GameHostChanged listener failed after the host handover.");
             }
         }
 

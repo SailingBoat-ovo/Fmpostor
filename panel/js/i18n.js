@@ -138,7 +138,9 @@
     // 用户生成内容不翻译（聊天消息 / AI 对话气泡正文 / 发送者昵称），
     // 避免把玩家昵称、聊天文本里的词误替换成外语。
     var pEl = node.parentElement;
-    if (pEl && pEl.classList && (pEl.classList.contains('chat-msg') || pEl.classList.contains('ai-bubble-content') || pEl.classList.contains('sender'))) return;
+    if (pEl && pEl.classList && (pEl.classList.contains('chat-msg') || pEl.classList.contains('sender'))) return;
+    // AI 气泡正文现在会渲染加粗/代码等子元素：按祖先判断，整块都不翻译。
+    if (pEl && pEl.closest && pEl.closest('.ai-bubble-content, .au-rich')) return;
     var trimmed = text.trim();
     // 以"原始简体文本"为词典键：多文本节点父元素共用 data-zh 会串键，
     // 这里用 WeakMap 按文本节点独立缓存原文（含内部换行/缩进），

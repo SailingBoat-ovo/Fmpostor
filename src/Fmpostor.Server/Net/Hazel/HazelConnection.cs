@@ -71,6 +71,17 @@ namespace Fmpostor.Server.Net.Hazel
         private const float HazelPingInitialMs = 500f;
 
 
+        /// <summary>
+        ///     <c>true</c> once the server itself closed this connection (kick, ban,
+        ///     anti-cheat, panel kick with a reason, ...). Hazel's own timeouts and
+        ///     socket errors never set it.
+        /// </summary>
+        /// <remarks>
+        ///     服务器主动断开的连接都经过 <see cref="DisconnectAsync"/>; Hazel 内部的超时 /
+        ///     网络错误直接在连接内部断开, 不经过这里。重连保槽靠它区分"被服务器断开"和"掉线"。
+        /// </remarks>
+        public bool ServerInitiatedDisconnect { get; private set; }
+
         public ValueTask SendAsync(IMessageWriter writer)
         {
             return InnerConnection.SendAsync(writer);
@@ -78,6 +89,7 @@ namespace Fmpostor.Server.Net.Hazel
 
         public ValueTask DisconnectAsync(string? reason, IMessageWriter? writer = null)
         {
+            ServerInitiatedDisconnect = true;
             return InnerConnection.Disconnect(reason, writer as MessageWriter);
         }
 

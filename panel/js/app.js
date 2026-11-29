@@ -1,6 +1,6 @@
 /* ============================================
    帆船 Impostor Server 管理面板 - App
-   Version: Max-800.0-20261122
+   Version: Max-800.2-20261127
    安全加固：esc() 属性安全化、Agent 操作确认与消毒、
    默认 HTTPS、密码强度、XSS 字段转义补全
    ============================================ */
@@ -1620,15 +1620,182 @@ function renderAiBubble(role, content) {
   const badge = isUser
     ? '<div style="font-size:10px;color:var(--text-muted);margin-bottom:2px;text-align:right;">你</div>'
     : '<div style="font-size:10px;color:var(--text-muted);margin-bottom:2px;">🤖 AI 助手</div>';
+  const stick = aiNearBottom(box);
   box.insertAdjacentHTML('beforeend',
-    '<div style="display:flex;flex-direction:column;align-items:' + (isUser ? 'flex-end' : 'flex-start') + ';margin:10px 0;">' +
+    '<div class="ai-msg" style="display:flex;flex-direction:column;align-items:' + (isUser ? 'flex-end' : 'flex-start') + ';margin:10px 0;">' +
       badge +
-      '<div class="ai-bubble-content" style="max-width:80%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word;' +
+      '<div class="ai-bubble-content' + (isUser ? '' : ' ai-md') + '" style="max-width:80%;padding:8px 12px;border-radius:12px;font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word;' +
       (isUser
         ? 'background:var(--accent);color:#fff;border-bottom-right-radius:2px;'
         : 'background:var(--bg-tertiary);border:1px solid var(--border);border-bottom-left-radius:2px;') + '">' +
-      esc(content) + '</div></div>');
-  box.scrollTop = box.scrollHeight;
+      (isUser ? esc(content) : aiMd(content)) + '</div></div>');
+  if (stick || isUser) box.scrollTop = box.scrollHeight;
+  const bubbles = box.querySelectorAll('.ai-bubble-content');
+  return bubbles[bubbles.length - 1];
+}
+
+// 用户往上翻看历史时不强行滚到底。
+function aiNearBottom(box) {
+  return !box || box.scrollHeight - box.scrollTop - box.clientHeight < 80;
+}
+
+// AI 回复的轻量 Markdown 渲染：先整体转义，再把 **加粗**、`代码`、```代码块```、
+// # 小标题、- 列表、http(s) 链接转成标签（只生成固定标签，不放行任何原始 HTML）。
+function aiMd(src) {
+  let s = esc(String(src === undefined || src === null ? '' : src));
+  const blocks = [];
+  s = s.replace(/```[\w+-]*\n?([\s\S]*?)(?:```|$)/g, (m, code) => {
+    blocks.push('<pre class="ai-code">' + code.replace(/\n$/, '') + '</pre>');
+    return '\u0000' + (blocks.length - 1) + '\u0000';
+  });
+  s = s.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  s = s.replace(/\*\*([^*\n]+?)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/^#{1,6}\s+(.+?)\s*#*$/gm, '<strong class="ai-h">$1</strong>');
+  s = s.replace(/^(\s*)[-*•]\s+/gm, '$1• ');
+  s = s.replace(/(^|[\s（(：:])(https?:\/\/[^\s<>"'）)\]]+)/g, (m, pre, url) =>
+    pre + '<a href="' + url + '" target="_blank" rel="noopener noreferrer">' + url + '</a>');
+  s = s.replace(/\u0000(\d+)\u0000/g, (m, i) => blocks[+i]);
+  return s;
+}
+
+// 游戏内 AI 回复（Among Us 聊天富文本，服务端已按白名单整理过）→ 面板预览 HTML。
+// 先转义再只识别规整后的几种标签，其余保持为文字。
+function auRichToHtml(src) {
+  let s = esc(String(src || ''));
+  s = s.replace(/&lt;(\/?)(b|i|u|s)&gt;/g, '<$1$2>');
+  s = s.replace(/&lt;size=(\d{2,3})%&gt;/g, (m, n) => '<span style="font-size:' + Math.min(160, Math.max(60, +n)) + '%">');
+  s = s.replace(/&lt;color=#([0-9A-Fa-f]{6})&gt;/g, '<span style="color:#$1">');
+  s = s.replace(/&lt;font-weight=(\d{3})&gt;/g, '<span style="font-weight:$1">');
+  s = s.replace(/&lt;\/(size|color|font-weight)&gt;/g, '</span>');
+  return s;
+}
+function auRichToText(src) {
+  return String(src || '').replace(/<\/?(b|i|u|s|size|color|font-weight)(=[^>]*)?>/g, '');
+}
+
+// 面板 AI 偏好（仅本浏览器）：流式输出、联网搜索。
+function aiPref(key, def) {
+  try { const v = localStorage.getItem('webpanel_ai_' + key); return v === null ? def : v === '1'; } catch (e) { return def; }
+}
+function setAiPref(key, val) {
+  try { localStorage.setItem('webpanel_ai_' + key, val ? '1' : '0'); } catch (e) { }
+}
+
+function updateAiCtxInfo(count, max) {
+  const el = $('aiCtxInfo');
+  if (!el) return;
+  if (count === undefined || count === null) { el.textContent = ''; return; }
+  if (max !== undefined && max !== null) window._aiCtxMax = max;
+  el.textContent = '🧠 ' + t('上下文') + ' ' + count + '/' + (max === undefined ? '?' : max);
+  el.title = t('当前对话记忆的消息条数 / 上限（在「AI 设置」里修改）');
+}
+
+async function refreshAiCtxInfo() {
+  const d = await api('GET', '/api/ai/context-info');
+  if (d && d.success) updateAiCtxInfo(d.count, d.max);
+}
+
+// 流式请求：POST 后按 SSE 逐段读取 data: JSON 事件。onEvent 收到
+// start/status/think/delta；返回 done 事件（success:true）或错误对象。
+// 服务端不支持流式（旧版本，404）时返回 {unsupported:true}，调用方退回普通请求。
+async function apiStream(path, body, onEvent, signal) {
+  const headers = { 'Content-Type': 'application/json', 'Accept': 'text/event-stream' };
+  if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
+  let url;
+  if (isEmbedded) url = '/webadmin' + path;
+  else { if (!state.server) return { success: false, message: '未连接服务器' }; url = state.server.replace(/\/+$/, '') + '/webadmin' + path; }
+  let res;
+  try {
+    res = await fetch(url, { method: 'POST', headers, body: JSON.stringify(body), signal });
+  } catch (e) {
+    if (e && e.name === 'AbortError') return { success: false, aborted: true, message: '已停止' };
+    return { success: false, message: 'Network error: ' + (e && e.message ? e.message : e) };
+  }
+  const ctype = res.headers.get('content-type') || '';
+  if (!res.ok || ctype.indexOf('text/event-stream') === -1 || !res.body) {
+    if (res.status === 404 || res.status === 405) return { success: false, unsupported: true };
+    let d = null;
+    try { d = JSON.parse(await res.text()); } catch (e) { d = null; }
+    if (res.status === 401) {
+      clearSession();
+      if (state.connected) { toast('登录已过期（服务器可能已重启），请重新连接', 'error'); goToServers(); }
+    }
+    return d || { success: false, message: 'Invalid response from server (' + res.status + ')' };
+  }
+  const reader = res.body.getReader();
+  const dec = new TextDecoder();
+  let buf = '';
+  let final = null;
+  const handle = (block) => {
+    block.split('\n').forEach(line => {
+      if (line.indexOf('data:') !== 0) return;
+      let ev;
+      try { ev = JSON.parse(line.slice(5).trim()); } catch (e) { return; }
+      if (ev.t === 'done') final = Object.assign({ success: true }, ev);
+      else if (ev.t === 'error') final = { success: false, message: ev.message };
+      else { try { onEvent && onEvent(ev); } catch (e) { console.error(e); } }
+    });
+  };
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += dec.decode(value, { stream: true });
+      let idx;
+      while ((idx = buf.indexOf('\n\n')) !== -1) {
+        handle(buf.slice(0, idx));
+        buf = buf.slice(idx + 2);
+      }
+    }
+    if (buf.trim()) handle(buf);
+  } catch (e) {
+    if (e && e.name === 'AbortError') return final || { success: false, aborted: true, message: '已停止' };
+    return final || { success: false, message: '连接中断：' + (e && e.message ? e.message : e) };
+  }
+  return final || { success: false, message: '连接中断，未收到完整回复' };
+}
+
+// 把一次流式回复画进一个 AI 气泡：联网/思考阶段显示状态，正文边收边渲染。
+// 返回 { onEvent, finish(text), el, wrap }。
+function createAiStreamBubble() {
+  const el = renderAiBubble('assistant', '');
+  const box = $('aiChatBox');
+  el.classList.add('ai-streaming');
+  let text = '';
+  let status = t('AI 思考中...');
+  let scheduled = false;
+  const paint = () => {
+    scheduled = false;
+    const stick = aiNearBottom(box);
+    el.innerHTML = text
+      ? aiMd(text) + '<span class="ai-cursor"></span>'
+      : '<span class="ai-stream-status">' + esc(status) + '</span><span class="ai-cursor"></span>';
+    if (stick && box) box.scrollTop = box.scrollHeight;
+  };
+  paint();
+  return {
+    el,
+    wrap: el.parentElement,
+    onEvent(ev) {
+      if (ev.t === 'status') status = ev.c === 'search' ? t('🌐 正在联网判断与搜索...') : t('AI 正在组织回答...');
+      else if (ev.t === 'think') status = t('🤔 模型思考中...');
+      else if (ev.t === 'delta') text += ev.c || '';
+      else return;
+      if (!scheduled) { scheduled = true; requestAnimationFrame(paint); }
+    },
+    finish(finalText) {
+      el.classList.remove('ai-streaming');
+      if (finalText !== undefined && finalText !== null) text = finalText;
+      el.innerHTML = aiMd(text);
+      return text;
+    },
+    text() { return text; },
+  };
+}
+
+let aiAbort = null;
+function stopAiStream() {
+  if (aiAbort) { try { aiAbort.abort(); } catch (e) { } }
 }
 
 function renderAiSources(sources) {
@@ -1655,6 +1822,9 @@ function savedLoginClear() { localStorage.removeItem('webpanel_saved_login'); }
 function showAiWarning() { const m = $('aiWarnModal'); if (m) m.style.display = 'flex'; }
 function ackAiWarning() { sessionStorage.setItem('webpanel_ai_ack', '1'); const m = $('aiWarnModal'); if (m) m.style.display = 'none'; }
 async function loadAiTab() {
+  if ($('aiStreamToggle')) $('aiStreamToggle').checked = aiPref('stream', true);
+  if ($('aiWebToggle')) $('aiWebToggle').checked = aiPref('web', true);
+  refreshAiCtxInfo();
   loadAiSettings();
   loadAiChats();
 }
@@ -1664,7 +1834,11 @@ async function loadAiSettings() {
   if (!d || !d.success) return;
   $('aiInGameEnabled').value = d.inGameChatEnabled ? 'true' : 'false';
   $('aiModel').value = d.model || 'glm-4.7-flash';
-  $('aiMaxContext').value = d.maxContextMessages || 20;
+  $('aiMaxContext').value = d.maxContextMessages ?? 20;
+  if ($('aiGameMaxContext')) $('aiGameMaxContext').value = d.inGameMaxContextMessages ?? d.maxContextMessages ?? 20;
+  if ($('aiGameCtxIdle')) $('aiGameCtxIdle').value = d.inGameContextIdleMinutes ?? 30;
+  if ($('aiGameRichText')) $('aiGameRichText').value = d.inGameRichText === false ? 'false' : 'true';
+  if ($('aiGameWebSearch')) $('aiGameWebSearch').value = d.inGameWebSearchEnabled === false ? 'false' : 'true';
   $('aiSystemPrompt').value = d.systemPrompt || '';
   const keyFields = [
     ['aiPanelKey', d.panelApiKey], ['aiGameKey', d.inGameApiKey],
@@ -1686,13 +1860,23 @@ async function loadAiSettings() {
   if ($('aiWebSearch')) $('aiWebSearch').value = d.webSearchEnabled === false ? 'false' : 'true';
 }
 
+// 数字输入：允许 0（= 不带上下文 / 不自动清空），空值或非法值用默认值。
+function aiIntOr(v, def) {
+  const n = parseInt(v, 10);
+  return isNaN(n) || n < 0 ? def : n;
+}
+
 async function saveAiSettings() {
   const body = {
     inGameChatEnabled: $('aiInGameEnabled').value === 'true',
     model: $('aiModel').value.trim(),
-    maxContextMessages: parseInt($('aiMaxContext').value) || 20,
+    maxContextMessages: aiIntOr($('aiMaxContext').value, 20),
     systemPrompt: $('aiSystemPrompt').value,
   };
+  if ($('aiGameMaxContext')) body.inGameMaxContextMessages = aiIntOr($('aiGameMaxContext').value, 20);
+  if ($('aiGameCtxIdle')) body.inGameContextIdleMinutes = aiIntOr($('aiGameCtxIdle').value, 30);
+  if ($('aiGameRichText')) body.inGameRichText = $('aiGameRichText').value === 'true';
+  if ($('aiGameWebSearch')) body.inGameWebSearchEnabled = $('aiGameWebSearch').value === 'true';
   // API Key：输入框值与当前掩码值相同（未修改）时不提交；清空 = 删除该端点 Key（AI 将提示未配置）
   const keyFields = [['aiPanelKey', 'panelApiKey'], ['aiGameKey', 'inGameApiKey']];
   keyFields.forEach(([id, field]) => {
@@ -1738,16 +1922,53 @@ async function sendAiChat() {
   const sendBtn = $('aiSendBtn') || document.querySelector('#tab-ai .btn-primary');
   if (sendBtn) sendBtn.disabled = true;
   try {
-    if (agentActive && !ctx) {
+    const webSearch = $('aiWebToggle') ? $('aiWebToggle').checked : true;
+    const useStream = $('aiStreamToggle') ? $('aiStreamToggle').checked : true;
+    let streamed = null;
+    if (!(agentActive && !ctx) && useStream) {
+      // 流式：边生成边显示；服务端是旧版本（无流式接口）时退回普通请求。
+      const bubble = createAiStreamBubble();
+      aiAbort = new AbortController();
+      setAiSending(true);
+      const d = await apiStream('/api/ai/chat-stream', { message: msg, context: ctx || null, kind: 'chat', webSearch }, bubble.onEvent, aiAbort.signal);
+      aiAbort = null;
+      setAiSending(false);
+      if (d && d.unsupported) {
+        bubble.wrap.remove();
+      } else {
+        streamed = true;
+        if (d && d.success) {
+          bubble.finish(d.reply);
+          if (d.warning) renderAiBubble('assistant', '⚠️ ' + d.warning);
+          if (!agentActive && /【ACTION】/.test(d.reply || '')) {
+            renderAiBubble('assistant', '⚠️ 检测到 AI 输出了 Agent 指令格式（可能是之前 Agent 对话的残留记忆）。已为你清理对话上下文；如需让 AI 自动操作面板，请开启"🤖 Agent 模式"后重试。');
+            await api('POST', '/api/ai/context-clear?scope=chat');
+            updateAiCtxInfo(0, d.contextMax);
+          } else {
+            renderAiSources(d.sources);
+            updateAiCtxInfo(d.contextCount, d.contextMax);
+          }
+        } else if (bubble.text()) {
+          bubble.finish(bubble.text() + '\n\n⚠️ ' + (d && d.message ? d.message : t('回复中断')));
+        } else {
+          bubble.finish('⚠️ ' + (d && d.message ? d.message : 'AI 暂时无法回复，请稍后再试。'));
+        }
+      }
+    }
+    if (streamed) {
+      // 已由流式分支处理
+    } else if (agentActive && !ctx) {
       await runAgentChat(msg);
     } else {
-      const d = await api('POST', '/api/ai/chat', { message: msg, context: ctx || null, kind: 'chat' });
+      const d = await api('POST', '/api/ai/chat', { message: msg, context: ctx || null, kind: 'chat', webSearch });
+      if (d && d.success) updateAiCtxInfo(d.contextCount, d.contextMax);
       if (d && d.success) {
         // 普通对话时若 AI 仍输出 Agent 指令格式（旧上下文残留），提示并自动清理
         if (!agentActive && /【ACTION】/.test(d.reply)) {
           renderAiBubble('assistant', d.reply);
           renderAiBubble('assistant', '⚠️ 检测到 AI 输出了 Agent 指令格式（可能是之前 Agent 对话的残留记忆）。已为你清理对话上下文；如需让 AI 自动操作面板，请开启"🤖 Agent 模式"后重试。');
-          api('POST', '/api/ai/context-clear');
+          api('POST', '/api/ai/context-clear?scope=chat');
+          updateAiCtxInfo(0, d.contextMax);
         } else {
           renderAiBubble('assistant', d.reply);
           renderAiSources(d.sources);
@@ -1758,15 +1979,29 @@ async function sendAiChat() {
     }
   } finally {
     aiLoading = false;
+    aiAbort = null;
+    setAiSending(false);
     if (sendBtn) sendBtn.disabled = false;
     input.focus();
   }
+}
+
+// 流式回复期间：发送按钮旁显示"停止"。
+function setAiSending(on) {
+  const stop = $('aiStopBtn');
+  if (stop) stop.style.display = on ? '' : 'none';
 }
 
 async function clearAiContext() {
   if (!(await uiConfirm('清空 AI 面板对话上下文？（仅影响后续对话记忆，不影响聊天记录）'))) return;
   const d = await api('POST', '/api/ai/context-clear');
   if (d) toast(d.success ? d.message : d.message, d.success ? 'success' : 'error');
+  if (d && d.success) { agentMemory.length = 0; refreshAiCtxInfo(); }
+}
+
+function onAiPrefChange() {
+  if ($('aiStreamToggle')) setAiPref('stream', $('aiStreamToggle').checked);
+  if ($('aiWebToggle')) setAiPref('web', $('aiWebToggle').checked);
 }
 
 function aiChatFilterQuery() {
@@ -1835,8 +2070,13 @@ async function loadAiChats() {
         : '<span class="badge badge-gray">对话</span>';
     const content = (r.messages || []).map(m => {
       const text = String(m.content || '');
+      const label = '<span style="color:var(--text-muted);">' + (m.role === 'user' ? '问' : '答') + ':</span> ';
+      if (r.fromInGame && m.role !== 'user' && /<\/?(b|i|u|s|size|color|font-weight)\b/.test(text)) {
+        // 游戏内 AI 回复带 Among Us 富文本：按游戏里的样子预览（超出部分折叠）。
+        return '<div style="font-size:12px;margin:2px 0;">' + label + '<span class="au-rich" title="' + esc(auRichToText(text)) + '">' + auRichToHtml(text) + '</span></div>';
+      }
       const short = text.length > 120 ? text.slice(0, 120) + '…' : text;
-      return '<div style="font-size:12px;margin:2px 0;"><span style="color:var(--text-muted);">' + (m.role === 'user' ? '问' : '答') + ':</span> <span title="' + jsq(text) + '">' + esc(short) + '</span></div>';
+      return '<div style="font-size:12px;margin:2px 0;">' + label + '<span title="' + esc(text) + '">' + esc(short) + '</span></div>';
     }).join('');
     return '<tr><td style="white-space:nowrap;font-size:12px;color:var(--text-muted)">' + fmtDate(r.time) + '</td>' +
       '<td>' + src + '</td>' +
@@ -1852,6 +2092,10 @@ async function loadAiChats() {
 // ============== AI AGENT（自动操作面板） ==============
 let agentActive = false;
 let agentRunning = false;
+// 最近几次 Agent 任务的"要求 → 结果"，下一次任务开头带给 AI 作为上下文
+// （工具往返本身不保留，避免每轮提示越来越长）。条数随面板上下文上限。
+const agentMemory = [];
+let agentRunSources = [];
 
 // Turbo-620 hardening for the Agent protocol:
 // - sanitizeAgentText() neutralizes 【...】 markers in tool results so injected
@@ -2035,6 +2279,30 @@ const AGENT_TOOLS = {
       const d = await api('GET', '/api/ai/settings');
       if (!d || !d.success) return { ok: false, summary: '无法获取 AI 设置' };
       return { ok: true, summary: '游戏内AI=' + (d.inGameChatEnabled ? '开' : '关') + ' 模型=' + d.model + ' 上下文=' + d.maxContextMessages + '条' };
+    },
+  },
+  web_search: {
+    cat: 'query',
+    desc: '联网搜索（cn.bing.com，返回前 5 条标题与摘要） params:{query}',
+    run: async (p) => {
+      const q = String(p.query || '').trim();
+      if (!q) return { ok: false, summary: '缺少 query' };
+      const d = await api('POST', '/api/ai/web', { query: q.slice(0, 200) });
+      if (!d || !d.success) return { ok: false, summary: (d && d.message) || '搜索失败' };
+      (d.sources || []).forEach(x => agentRunSources.push(x));
+      return { ok: true, summary: String(d.text || '') };
+    },
+  },
+  fetch_webpage: {
+    cat: 'query',
+    desc: '读取网页正文（最多约 2000 字） params:{url}',
+    run: async (p) => {
+      const u = String(p.url || '').trim();
+      if (!/^https?:\/\//i.test(u) && !/^[\w-]+(\.[\w-]+)+/.test(u)) return { ok: false, summary: '缺少有效 url' };
+      const d = await api('POST', '/api/ai/web', { url: u.slice(0, 500) });
+      if (!d || !d.success) return { ok: false, summary: (d && d.message) || '网页无法访问' };
+      (d.sources || []).forEach(x => agentRunSources.push(x));
+      return { ok: true, summary: String(d.text || '') };
     },
   },
   // ---- 操作类 ----
@@ -2229,7 +2497,7 @@ const AGENT_TOOLS = {
   update_ai_settings: {
     desc: '更新 AI 设置 params:{inGameChatEnabled?, model?, systemPrompt?, maxContextMessages?}',
     run: async (p) => {
-      const d = await api('POST', '/api/ai/settings', pick(p, ['inGameChatEnabled', 'model', 'systemPrompt', 'maxContextMessages', 'panelApiKey', 'panelApiBaseUrl', 'panelApiFormat', 'panelModel', 'inGameApiKey', 'inGameApiBaseUrl', 'inGameApiFormat', 'inGameModel']));
+      const d = await api('POST', '/api/ai/settings', pick(p, ['inGameChatEnabled', 'model', 'systemPrompt', 'maxContextMessages', 'inGameMaxContextMessages', 'inGameContextIdleMinutes', 'inGameRichText', 'inGameWebSearchEnabled', 'webSearchEnabled', 'panelApiKey', 'panelApiBaseUrl', 'panelApiFormat', 'panelModel', 'inGameApiKey', 'inGameApiBaseUrl', 'inGameApiFormat', 'inGameModel']));
       return { ok: !!(d && d.success), summary: (d && (d.message || (d.success ? '已保存' : ''))) || '请求失败' };
     },
   },
@@ -2681,6 +2949,33 @@ async function runAgentTool(name, params) {
 
 function agentSleep(ms) { return new Promise(res => setTimeout(res, ms)); }
 
+// Agent 的一轮提问：开启流式时把生成过程实时显示在临时气泡里（输出的是操作
+// 指令时只显示"正在生成操作指令"），结束后移除临时气泡，由调用方渲染结果。
+async function agentAsk(msg) {
+  const body = { message: msg, context: null, kind: 'agent', webSearch: false };
+  const useStream = $('aiStreamToggle') ? $('aiStreamToggle').checked : true;
+  if (useStream) {
+    const bubble = createAiStreamBubble();
+    let raw = '';
+    let isAction = false;
+    const onEvent = (ev) => {
+      if (ev.t === 'delta') {
+        raw += ev.c || '';
+        if (!isAction && /【\s*ACTION|\[\s*ACTION/i.test(raw)) isAction = true;
+        if (isAction) {
+          bubble.el.innerHTML = '<span class="ai-stream-status">' + esc(t('🔧 正在生成操作指令...')) + '</span><span class="ai-cursor"></span>';
+          return;
+        }
+      }
+      bubble.onEvent(ev);
+    };
+    const d = await apiStream('/api/ai/chat-stream', body, onEvent);
+    bubble.wrap.remove();
+    if (!d || !d.unsupported) return d;
+  }
+  return await api('POST', '/api/ai/chat', body);
+}
+
 async function runAgentChat(userMsg) {
   if (agentRunning) return;
   agentRunning = true;
@@ -2695,12 +2990,16 @@ async function runAgentChat(userMsg) {
   try {
     // 每个 Agent 任务从干净上下文开始，避免上一任务的工具指令残留
     // 导致 AI 反复输出 ACTION 却无人执行。
-    await api('POST', '/api/ai/context-clear');
+    await api('POST', '/api/ai/context-clear?scope=agent');
+    agentRunSources = [];
 
     for (let round = 1; round <= 6 && !canceled; round++) {
       let msg;
       if (round === 1) {
-        msg = agentToolListText() + '\n\n【管理员要求】' + userMsg + '\n\n请开始：需要操作时输出 ACTION，否则直接回复。';
+        const memText = agentMemory.length
+          ? '\n\n【之前的 Agent 任务（仅供理解上下文，不要重复执行）】\n' + agentMemory.map((m, i) => (i + 1) + '. 要求：' + m.task + ' → 结果：' + m.reply).join('\n')
+          : '';
+        msg = agentToolListText() + '\n7. 需要最新资料或网页内容时，可用 web_search / fetch_webpage 查询，回答时注明来自网络。' + memText + '\n\n【管理员要求】' + userMsg + '\n\n请开始：需要操作时输出 ACTION，否则直接回复。';
       } else {
         const resText = results.map(r => '【工具执行结果】tool=' + r.tool + ' → ' + (r.ok ? '成功' : '失败') + '：' + r.summary).join('\n');
         const histText = digest.length ? ('\n【历史操作摘要】' + digest.join('；')) : '';
@@ -2708,12 +3007,12 @@ async function runAgentChat(userMsg) {
       }
 
       setStatus('🤖 Agent 第 ' + round + '/6 轮：AI 思考中...');
-      let d = await api('POST', '/api/ai/chat', { message: msg, context: null, kind: 'agent' });
+      let d = await agentAsk(msg);
       // Rate-limited? One patient retry (the limiter window is short).
       if (d && !d.success && d.message && d.message.indexOf('频繁') !== -1) {
         setStatus('🤖 Agent 第 ' + round + '/6 轮：限流，等待重试...');
         await agentSleep(6500);
-        d = await api('POST', '/api/ai/chat', { message: msg, context: null, kind: 'agent' });
+        d = await agentAsk(msg);
       }
       const reply = d && d.success ? d.reply : (d && d.message ? '⚠️ ' + d.message : '⚠️ AI 暂时无法回复');
       const actions = parseAgentActions(reply);
@@ -2774,12 +3073,17 @@ async function runAgentChat(userMsg) {
       // to summarize instead of showing a canned message.
       setStatus('🤖 Agent：生成总结...');
       const resText = results.map(r => '【工具执行结果】' + r.tool + ' → ' + (r.ok ? '成功' : '失败') + '：' + r.summary).join('\n');
-      const d = await api('POST', '/api/ai/chat', { message: resText + '\n\n已达到操作轮数上限。请直接用中文总结以上结果（50字内），不要输出 ACTION。', context: null, kind: 'agent' });
+      const d = await agentAsk(resText + '\n\n已达到操作轮数上限。请直接用中文总结以上结果（50字内），不要输出 ACTION。');
       finalReply = d && d.success ? d.reply : '已达到最大轮数，任务可能未完全完成，请补充说明后重试。';
     }
     if (!finalReply) finalReply = '已达到最大轮数，任务可能未完全完成，请补充说明后重试。';
     if (canceled) finalReply = finalReply || '已按你的取消停止。';
     renderAiBubble('assistant', finalReply);
+    if (agentRunSources.length) renderAiSources(agentRunSources.slice(0, 8));
+    // 记住这次任务，供下一次 Agent 任务参考。
+    const memMax = Math.max(0, Math.min(10, Math.floor((window._aiCtxMax ?? 20) / 2)));
+    agentMemory.push({ task: String(userMsg).slice(0, 200), reply: String(finalReply).replace(/【\/?ACTION】/g, '').slice(0, 300) });
+    while (agentMemory.length > memMax) agentMemory.shift();
   } finally {
     agentRunning = false;
     setStatus('');

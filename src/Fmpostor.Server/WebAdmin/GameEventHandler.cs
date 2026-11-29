@@ -49,7 +49,7 @@ public class GameEventHandler : IEventListener
         "/report - 举报违规玩家（交互式选择被举报人）\n" +
         "/kick <玩家名> - 房主踢出玩家\n" +
         "/ban <玩家名> - 房主封禁玩家\n" +
-        "/aichat <内容> - 与 AI 助手聊天（需管理员开启）\n" +
+        "/aichat <内容> - 与 AI 助手聊天（需管理员开启；/aichat clear 清空对话上下文）\n" +
         "/d [原因] - 房主解散房间\n" +
         "/nexthost - 房主转让房主给指定玩家\n" +
         "/title help - 称号系统（显示/设置称号）\n" +
@@ -596,6 +596,18 @@ public class GameEventHandler : IEventListener
             if (content.Length > 500)
             {
                 content = content[..500];
+            }
+
+            // /aichat clear（或 清空/新话题）：清掉自己和 AI 的对话上下文，不调用 AI。
+            if (content is "clear" or "reset" or "清空" or "新话题" or "清空上下文")
+            {
+                _aiService.ClearGameContext(playerKey);
+                if (e.ClientPlayer.Character != null)
+                {
+                    await e.ClientPlayer.Character.SendChatToPlayerAsync("🤖 已清空你和 AI 的对话上下文，接下来开始新话题。", e.ClientPlayer.Character);
+                }
+
+                return;
             }
 
             // Per-player rate limit (admin-configurable: N rounds per M seconds,

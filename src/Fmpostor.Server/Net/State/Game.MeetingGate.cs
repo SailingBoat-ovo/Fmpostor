@@ -107,6 +107,90 @@ namespace Fmpostor.Server.Net.State
         /// <summary>房主广播开始连续为 0 的时刻(UTC ticks); 0 = 当前没有在确认中。</summary>
         private long _hostZeroSinceTicks;
 
+        // ── 会议是否已经"太晚" ──
+        //
+        //   会议中进来的人要先等身体和装扮, 再在本机补搭会议界面, 这要好几秒。
+        //   如果这期间房主那边的投票已经结束(进入结果展示 / 放逐动画), 他本机的会议就再也
+        //   收不到结束信号, 一直停在投票界面; 其他人散会后要等所有人完成同步, 他永远不来,
+        //   房间就卡在散会结算上 —— 带自动踢人的模组会在十几秒后把他踢掉(实测如此)。
+        //   所以投票快结束、或已经在结算时, 不再放人进来: 直接拒绝, 保槽原样不动,
+        //   散会后再进就是普通的续局。
+
+        /// <summary>投票剩余时间少于这个值就不再放人进会议(秒)。补搭会议界面通常要 3~6 秒。</summary>
+        private const double LateMeetingJoinMinSeconds = 10;
+
+        /// <summary>房主广播的会议阶段多久没更新就当作不知道(秒)。</summary>
+        private const double HostMeetingPhaseStaleSeconds = 3;
+
+        /// <summary>房主最近一次广播的会议阶段(MeetingHud.state; -1 = 没有会议界面)。</summary>
+        private int _hostMeetingState = -1;
+
+        /// <summary>房主最近一次广播时, 会议是否(含放逐动画)进行中。</summary>
+        private bool _hostMeetingActive;
+
+        /// <summary>房主最近一次广播时会议剩余的讨论 + 投票时间(毫秒)。</summary>
+        private long _hostMeetingLeftMs;
+
+        /// <summary>房主最近一次广播会议阶段的时刻(UTC ticks); 0 = 没收到过。</summary>
+        private long _hostMeetingPhaseAtTicks;
+
+        /// <summary>收到房主广播里的会议阶段与剩余时间(只认房主本人)。</summary>
+        internal void NoteHostMeetingPhase(int clientId, bool active, int meetingState, int discussionMs, int votingMs)
+        {
+            var host = Host;
+            if (host == null || host.Client.Id != clientId)
+            {
+                return;
+            }
+
+            _hostMeetingActive = active;
+            _hostMeetingState = meetingState;
+            _hostMeetingLeftMs = (long)Math.Max(0, discussionMs) + Math.Max(0, votingMs);
+            Interlocked.Exchange(ref _hostMeetingPhaseAtTicks, DateTimeOffset.UtcNow.UtcTicks);
+        }
+
+        /// <summary>
+        ///     会议是不是已经太晚、不能再放人进来。返回 null = 不晚(或不知道); 否则返回原因(写日志用)。
+        /// </summary>
+        /// <remarks>
+        ///     MeetingHud.state: 0 开会动画, 1 讨论, 2 未投票, 3 已投票, 4 结果展示, 5 散会中。
+        ///     房主没有会议界面却仍报"会议中" = 放逐动画 / 选出生点。
+        ///     不知道房主的阶段(旧版房主、广播过期)时不拦, 维持原来的行为。
+        /// </remarks>
+        private string? LateMeetingReason()
+        {
+            var at = Interlocked.Read(ref _hostMeetingPhaseAtTicks);
+            if (at == 0)
+            {
+                return null;
+            }
+
+            var age = DateTimeOffset.UtcNow - new DateTimeOffset(at, TimeSpan.Zero);
+            if (age.TotalSeconds > HostMeetingPhaseStaleSeconds || !_hostMeetingActive)
+            {
+                return null;
+            }
+
+            var state = _hostMeetingState;
+            if (state < 0)
+            {
+                return "the host is already in the exile scene";
+            }
+
+            if (state >= 4)
+            {
+                return "the host is already showing the vote results";
+            }
+
+            var left = _hostMeetingLeftMs / 1000.0 - age.TotalSeconds;
+            if (left < LateMeetingJoinMinSeconds)
+            {
+                return $"only {Math.Max(0, left):F0}s of voting left";
+            }
+
+            return null;
+        }
+
         /// <summary>
         ///     收到房主的会议状态广播。
         /// </summary>
@@ -199,6 +283,10 @@ namespace Fmpostor.Server.Net.State
             Interlocked.Exchange(ref _meetingClosedAtTicks, 0);
             Interlocked.Exchange(ref _meetingFlowEndedAtTicks, 0);
             Interlocked.Exchange(ref _hostZeroSinceTicks, 0);
+            Interlocked.Exchange(ref _hostMeetingPhaseAtTicks, 0);
+            _hostMeetingActive = false;
+            _hostMeetingState = -1;
+            _hostMeetingLeftMs = 0;
         }
 
         /// <summary>当前是否处于会议窗口(会议进行中, 或刚散会的缓冲期内)。</summary>
@@ -279,6 +367,36 @@ namespace Fmpostor.Server.Net.State
             if (!hasSlot && !mayWatch)
             {
                 return null;
+            }
+
+            // 会议已经快结束 / 正在结算: 这时进来的人赶不上这场会议, 还会卡住全房的散会结算。
+            //   拒绝, 保槽不动, 散会后再进就是普通续局。
+            if (HostSupportsMeetingJoin && LateMeetingReason() is { } late)
+            {
+                _logger.LogInformation(
+                    "{0} - MeetingGate: 会议即将结束({1}), 拒绝 {2} 加入(保槽={3}, 保槽保持不动)。",
+                    Code,
+                    late,
+                    client.Name,
+                    hasSlot);
+
+                if (hasSlot)
+                {
+                    _reconnectLogs.Record(
+                        "meeting-refused",
+                        Code.Code,
+                        client.Name,
+                        client.FriendCode ?? string.Empty,
+                        client.Puid ?? string.Empty,
+                        client.Connection.EndPoint.Address.ToString(),
+                        playerId: -1,
+                        oldClientId: client.Id,
+                        detail: "join refused near the end of a meeting (" + late + "); slot kept");
+                }
+
+                return GameJoinResult.CreateCustomError(hasSlot
+                    ? $"会议即将结束（或正在散会结算），现在进来会赶不上这场会议，还会卡住房间的散会结算。请在散会后稍等片刻，再输入房间号 {Code.Code} 重连，你的位置会一直保留。\nThe meeting is about to end (or is being settled). Rejoin room {Code.Code} shortly after it ends - your slot is kept."
+                    : $"会议即将结束（或正在散会结算），暂时无法加入。请在散会后稍等片刻，再输入房间号 {Code.Code}。\nThe meeting is about to end. Please join room {Code.Code} again shortly after it ends.");
             }
 
             // 房主的模组支持"会议中进入"时放行: 续局/入座推迟到散会(见 Game.MeetingJoin.cs)。

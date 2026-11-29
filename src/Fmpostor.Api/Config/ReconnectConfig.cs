@@ -52,12 +52,16 @@ namespace Fmpostor.Api.Config
         ///     bans do not.
         /// </summary>
         /// <remarks>
-        ///     NOTE (server side): kicks and bans are already excluded structurally
-        ///     (PlayerRemove's isBan / fromKick), which is what this knob was meant to
-        ///     express. A deliberate "leave game" still reserves a slot today, because
-        ///     PlayerRemove does not receive the disconnect reason. Wire it here if the
-        ///     stricter reading is wanted - it is deliberately left alone so the
-        ///     behaviour does not change while the feature is being tested.
+        ///     Kicks and bans are always excluded (PlayerRemove's isBan / fromKick), and
+        ///     so is a player who leaves on their own (the client sent a disconnect
+        ///     request). With this on, every other disconnect the server makes itself
+        ///     (anti-cheat, a panel kick with a reason, the host removing a player, ...)
+        ///     is treated as a kick as well, so only Hazel timeouts and socket errors -
+        ///     real network drops - keep a slot. Bans are never reserved.
+        ///
+        ///     For local testing, Game.KickReserveForTesting (a compile-time constant,
+        ///     false in releases) lets kicks keep a slot so a kick can stand in for a
+        ///     dropped connection.
         /// </remarks>
         public bool OnlyNetworkDrops { get; set; } = true;
 
@@ -107,27 +111,25 @@ namespace Fmpostor.Api.Config
         public bool DevAllowHostReserve { get; set; } = false;
 
         /// <summary>
-        ///     ⚠️ DEVELOPMENT / TESTING ONLY — keep false in production.
+        ///     Let the host reconnect too (off by default).
         /// </summary>
         /// <remarks>
-        ///     Normal behaviour: a kicked player does NOT keep a reserved slot. That is
-        ///     deliberate — a kick means "I do not want you here", so handing the slot
-        ///     back would defeat the purpose. It is enforced in PlayerRemove, which
-        ///     passes fromKick: true and therefore skips TryDeferReconnectSlot.
+        ///     When the host drops from the network during a running round, the server
+        ///     keeps the host's seat like any other player's and immediately hands the
+        ///     host role to another connected player who has the reconnect add-on. The
+        ///     other clients are told about the new host without removing the old host's
+        ///     character, so the round goes on. The old host comes back into their seat
+        ///     as an ordinary player; host ownership is not handed back.
         ///
-        ///     Turning this on makes a kick behave like a dropped connection for the
-        ///     purposes of the grace period, which is what you want when you are
-        ///     testing reconnection and kicking is the easiest way to produce a
-        ///     disconnect (no need to unplug anything, and the room stays alive
-        ///     because the other players are still connected).
+        ///     Requirements: the round has started (not in the intro), and at least one
+        ///     other connected player runs the add-on - that player becomes the host and
+        ///     creates the returning player's body. Without such a player the host
+        ///     leaves as before. Kicks, bans and leaving on purpose never keep a seat.
         ///
-        ///     With it on, a kicked player CAN come back within GracePeriodSeconds.
-        ///     Bans are never affected by this switch - a ban always tears the slot
-        ///     down for good. Example:
-        ///         "Reconnect": { "Enabled": true, "DevAllowKickReserve": true,
-        ///                        "GracePeriodSeconds": 300 }
+        ///     房主重连: 房主掉线时保留他的座位, 同时把房主交给另一名装了插件的在线玩家,
+        ///     原房主回来后以普通玩家身份回到原座位。需要进游戏实测后再在正式环境开启。
         /// </remarks>
-        public bool DevAllowKickReserve { get; set; } = false;
+        public bool HostReconnect { get; set; } = false;
 
         /// <summary>
         ///     Whether a brand-new player may join a round that has already started,

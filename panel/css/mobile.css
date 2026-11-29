@@ -73,6 +73,8 @@
     padding: 4px 4px 14px; margin-bottom: 4px; border-bottom: 1px solid var(--border);
   }
   .m-drawer-tools .user-chip { flex-basis: 100%; }
+  .m-drawer-tools .global-search { flex: 1 1 100%; margin-left: 0; height: 40px; }
+  .m-drawer-tools .gs-kbd { display: none; }
   .m-drawer-tools .btn { height: 38px; flex: 1 1 auto; }
   .m-drawer-tools .lang-select { height: 38px; max-width: none; flex: 1 1 120px; }
 

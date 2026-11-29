@@ -32,7 +32,8 @@ public class AiSettings
         "4. 遇到不确定或需要最新信息的问题，可以使用联网搜索获取真实资料。";
 
     /// <summary>
-    ///     Number of recent messages kept as context (per player / per panel session).
+    ///     Number of recent messages kept as context for the panel AI (per panel
+    ///     account; user + assistant messages both count). 0 = no context.
     /// </summary>
     public int MaxContextMessages { get; set; } = 20;
 
@@ -84,8 +85,23 @@ public class AiSettings
     /// <summary>面板非管理员 AI 频率限制：滑动窗口秒数与轮数。</summary>
     public int PanelRateSeconds { get; set; } = 100;
     public int PanelRateRounds { get; set; } = 2;
-    /// <summary>是否允许 AI 联网搜索（内置端点用原生工具，自定义端点用 cn.bing.com 注入）。</summary>
+    /// <summary>是否允许 AI 联网搜索（总开关；按需搜索 cn.bing.com / 直访消息里的网址）。</summary>
     public bool WebSearchEnabled { get; set; } = true;
+
+    /// <summary>游戏内 /aichat 是否联网搜索（同时受总开关限制）。</summary>
+    public bool InGameWebSearchEnabled { get; set; } = true;
+
+    /// <summary>
+    ///     游戏内每个玩家保留的上下文消息条数（含 AI 回复）。小于 0 = 跟随
+    ///     MaxContextMessages（旧配置没有这一项）；0 = 不带上下文。
+    /// </summary>
+    public int InGameMaxContextMessages { get; set; } = -1;
+
+    /// <summary>游戏内上下文闲置多少分钟后自动清空（0 = 不自动清空）。</summary>
+    public int InGameContextIdleMinutes { get; set; } = 30;
+
+    /// <summary>游戏内回复使用 Among Us 聊天富文本（加粗/字号/颜色/字重…）。</summary>
+    public bool InGameRichText { get; set; } = true;
 }
 
 public class AiChatMessage
@@ -164,11 +180,20 @@ public class AiService
     private readonly object _lock = new();
     private AiStoreData _store;
 
-    // Per-player in-game conversation contexts (friend code / puid -> history).
-    private readonly ConcurrentDictionary<string, List<AiChatMessage>> _gameContexts = new();
+    /// <summary>一段对话的上下文（消息列表 + 最后使用时间）。访问时锁 Messages。</summary>
+    private sealed class ConvContext
+    {
+        public readonly List<AiChatMessage> Messages = new();
+        public DateTime LastUsed = DateTime.UtcNow;
+    }
 
-    // Panel conversation context (single admin session).
-    private readonly List<AiChatMessage> _panelContext = new();
+    // Per-player in-game conversation contexts (friend code / puid -> history).
+    private readonly ConcurrentDictionary<string, ConvContext> _gameContexts = new();
+
+    // 面板对话上下文：按面板账号分开（以前所有账号共用一份，A 的对话会混进 B 的记忆）；
+    // 普通对话与 Agent 任务也分开，Agent 的工具往返不再污染普通对话。
+    private readonly ConcurrentDictionary<string, ConvContext> _panelContexts = new();
+    private const int MaxPanelContexts = 128;
 
     private const int MaxChatRecords = 500;
 
@@ -323,6 +348,12 @@ public class AiService
                 PanelRateSeconds = _store.Settings.PanelRateSeconds,
                 PanelRateRounds = _store.Settings.PanelRateRounds,
                 WebSearchEnabled = _store.Settings.WebSearchEnabled,
+                InGameWebSearchEnabled = _store.Settings.InGameWebSearchEnabled,
+                InGameMaxContextMessages = _store.Settings.InGameMaxContextMessages < 0
+                    ? _store.Settings.MaxContextMessages
+                    : _store.Settings.InGameMaxContextMessages,
+                InGameContextIdleMinutes = _store.Settings.InGameContextIdleMinutes,
+                InGameRichText = _store.Settings.InGameRichText,
             };
         }
     }
@@ -344,7 +375,11 @@ public class AiService
         int? inGameRateRounds = null,
         int? panelRateSeconds = null,
         int? panelRateRounds = null,
-        bool? webSearchEnabled = null)
+        bool? webSearchEnabled = null,
+        bool? inGameWebSearchEnabled = null,
+        int? inGameMaxContextMessages = null,
+        int? inGameContextIdleMinutes = null,
+        bool? inGameRichText = null)
     {
         lock (_lock)
         {
@@ -363,9 +398,29 @@ public class AiService
                 _store.Settings.Model = model.Trim();
             }
 
-            if (maxContextMessages.HasValue && maxContextMessages.Value > 0)
+            if (maxContextMessages.HasValue && maxContextMessages.Value >= 0)
             {
-                _store.Settings.MaxContextMessages = maxContextMessages.Value;
+                _store.Settings.MaxContextMessages = Math.Clamp(maxContextMessages.Value, 0, 100);
+            }
+
+            if (inGameMaxContextMessages.HasValue && inGameMaxContextMessages.Value >= 0)
+            {
+                _store.Settings.InGameMaxContextMessages = Math.Clamp(inGameMaxContextMessages.Value, 0, 100);
+            }
+
+            if (inGameContextIdleMinutes.HasValue && inGameContextIdleMinutes.Value >= 0)
+            {
+                _store.Settings.InGameContextIdleMinutes = Math.Clamp(inGameContextIdleMinutes.Value, 0, 1440);
+            }
+
+            if (inGameWebSearchEnabled.HasValue)
+            {
+                _store.Settings.InGameWebSearchEnabled = inGameWebSearchEnabled.Value;
+            }
+
+            if (inGameRichText.HasValue)
+            {
+                _store.Settings.InGameRichText = inGameRichText.Value;
             }
 
             // null = not modified; "" = clear custom value (fall back to
@@ -576,25 +631,98 @@ public class AiService
 
     // ========== Context helpers ==========
 
+    /// <summary>
+    ///     追加一条消息并按条数上限裁剪。用户消息至少保留它自己（上限 0 时也要把
+    ///     本轮问题发出去）；裁剪后开头若是 AI 回复就继续去掉，保证上下文总是从
+    ///     用户消息开始（Claude 接口要求首条是 user）。
+    /// </summary>
     private static void AppendContext(List<AiChatMessage> history, string role, string content, int max)
     {
         history.Add(new AiChatMessage { Role = role, Content = content });
-        if (history.Count > max)
+        var keep = role == "user" ? Math.Max(1, max) : Math.Max(0, max);
+        if (history.Count > keep)
         {
-            history.RemoveRange(0, history.Count - max);
+            history.RemoveRange(0, history.Count - keep);
+        }
+
+        while (history.Count > 0 && history[0].Role != "user")
+        {
+            history.RemoveAt(0);
         }
     }
 
-    private List<AiChatMessage> GetGameContext(string playerKey)
+    private ConvContext GetGameContext(string playerKey)
     {
-        // Bound the context table: player keys are attacker-influenceable, so drop
-        // everything when the cap is reached (conversation memory loss is harmless).
+        var idleMinutes = GetSettings().InGameContextIdleMinutes;
+        var now = DateTime.UtcNow;
+
+        // Bound the context table: player keys are attacker-influenceable. Drop idle
+        // ones first, everything if still full (conversation memory loss is harmless).
         if (_gameContexts.Count >= MaxGameContexts)
         {
-            _gameContexts.Clear();
+            foreach (var kv in _gameContexts)
+            {
+                if ((now - kv.Value.LastUsed).TotalMinutes > Math.Max(5, idleMinutes))
+                {
+                    _gameContexts.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (_gameContexts.Count >= MaxGameContexts)
+            {
+                _gameContexts.Clear();
+            }
         }
 
-        return _gameContexts.GetOrAdd(playerKey, _ => new List<AiChatMessage>());
+        var ctx = _gameContexts.GetOrAdd(playerKey, _ => new ConvContext());
+        lock (ctx.Messages)
+        {
+            if (idleMinutes > 0 && ctx.Messages.Count > 0 && (now - ctx.LastUsed).TotalMinutes > idleMinutes)
+            {
+                ctx.Messages.Clear(); // 隔了很久再聊：当作新话题
+            }
+
+            ctx.LastUsed = now;
+        }
+
+        return ctx;
+    }
+
+    /// <summary>清空某个玩家的游戏内 AI 上下文（/aichat clear）。</summary>
+    public void ClearGameContext(string playerKey)
+    {
+        _gameContexts.TryRemove(playerKey, out _);
+    }
+
+    private static string PanelContextKey(string? panelUser, string kind)
+    {
+        return (kind == "agent" ? "agent|" : "chat|") + (panelUser ?? "").Trim().ToLowerInvariant();
+    }
+
+    private ConvContext GetPanelContext(string? panelUser, string kind)
+    {
+        if (_panelContexts.Count >= MaxPanelContexts)
+        {
+            _panelContexts.Clear();
+        }
+
+        var ctx = _panelContexts.GetOrAdd(PanelContextKey(panelUser, kind), _ => new ConvContext());
+        ctx.LastUsed = DateTime.UtcNow;
+        return ctx;
+    }
+
+    /// <summary>当前面板账号普通对话上下文里有几条消息（显示在面板上）。</summary>
+    public int GetPanelContextCount(string? panelUser, string kind = "chat")
+    {
+        if (!_panelContexts.TryGetValue(PanelContextKey(panelUser, kind), out var ctx))
+        {
+            return 0;
+        }
+
+        lock (ctx.Messages)
+        {
+            return ctx.Messages.Count;
+        }
     }
 
     // ========== 联网（按需：规划器生成搜索词 / 直访用户给的网址，Turbo-640） ==========
@@ -682,7 +810,7 @@ public class AiService
                 new() { Role = "user", Content = "对话记录：\n" + transcript + "\n\n判断【用户最新消息】是否需要联网搜索；需要则按格式给出搜索词。" },
             };
             var answer = endpoint.Format == "claude"
-                ? await TryClaudeAsync(endpoint, endpoint.Model, ask, WebSearchPlannerSystemPrompt)
+                ? await TryClaudeAsync(endpoint, endpoint.Model, ask, WebSearchPlannerSystemPrompt, maxTokens: 32)
                 : await TryOpenAiAsync(endpoint, endpoint.Model, ask, WebSearchPlannerSystemPrompt, webSearch: false, useTools: false, maxTokens: 32, temperature: 0);
             if (string.IsNullOrWhiteSpace(answer))
             {
@@ -993,64 +1121,42 @@ public class AiService
         return System.Net.WebUtility.HtmlDecode(s).Trim();
     }
 
-    /// <summary>
-    ///     游戏内聊天框是纯文本：把 AI 回复里的 Markdown 痕迹
-    ///     （# 标题 / ** 加粗 / 反引号 / - 列表）转成简单文本标签。
-    /// </summary>
-    private static string SanitizeGameReply(string reply)
-    {
-        if (string.IsNullOrEmpty(reply))
-        {
-            return reply;
-        }
-        var lines = reply.Replace("\r\n", "\n").Split('\n');
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var l = lines[i];
-            l = System.Text.RegularExpressions.Regex.Replace(l, "^#{1,6}\\s*", "");
-            l = System.Text.RegularExpressions.Regex.Replace(l, "^\\s*[-*•]\\s+", "· ");
-            l = l.Replace("**", "").Replace("__", "").Replace("`", "");
-            lines[i] = l;
-        }
-        return string.Join("\n", lines);
-    }
     // ========== Core chat ==========
 
-    private async Task<string?> ChatAsync(List<AiChatMessage> messages, string systemPrompt, bool inGame, bool webSearch, List<object>? sourcesOut = null)
-    {
-        var endpoint = GetEndpoint(inGame);
-        // 开源版不内置任何 API Key：未配置时直接给出设置指引，不再请求。
-        if (string.IsNullOrWhiteSpace(endpoint.Key))
-        {
-            _logger.LogWarning("[AI] No API key configured; AI chat disabled. Set a key in panel AI settings, config.json (WebAdmin:AiApiKey) or FMPOSTOR_AI_API_KEY.");
-            return "⚠️ AI 尚未配置：请服主在面板「AI 设置」填写 API Key（或设置服务器环境变量 FMPOSTOR_AI_API_KEY），配置后即可使用。";
-        }
-        // 联网（Turbo-640 重做）：开关打开时按需联网——
-        // 1) 消息里带网址 → 直接抓取该网页正文；2) 其余由同端点规划器小调用
-        // 判断是否需要搜索并生成高质量搜索词，再抓 cn.bing.com。
-        // 资料注入系统提示并附使用规范，杜绝"我无法联网"式回答。
-        // 开关关闭时完全不联网。来源收集进 sourcesOut 供面板展示。
-        if (webSearch && endpoint.Format != "claude")
-        {
-            var knowledge = await BuildWebKnowledgeAsync(endpoint, messages, sourcesOut);
-            if (!string.IsNullOrEmpty(knowledge))
-            {
-                systemPrompt += "\n\n" + knowledge
-                    + "\n\n【联网使用规范】上面是你刚刚通过内置联网工具真实抓取到的网页/搜索资料。"
-                    + "回答时优先依据这些资料，涉及网络信息时注明来自网络；"
-                    + "绝不要声称\"无法联网\"或\"没有最新信息\"——你刚刚已经联网了。"
-                    + "若资料仍不足以回答，请如实说明缺少哪方面信息。";
-            }
-        }
-        var configuredModel = endpoint.Model;
+    private const string NotConfiguredReply = "⚠️ AI 尚未配置：请服主在面板「AI 设置」填写 API Key（或设置服务器环境变量 FMPOSTOR_AI_API_KEY），配置后即可使用。";
 
-        // Try the configured model first; the fallback chain (glm-4.5-flash,
-        // glm-4-flash) only applies to the built-in endpoint — custom endpoints
-        // are used as configured.
-        var candidates = new List<string>();
-        if (!string.IsNullOrWhiteSpace(configuredModel))
+    /// <summary>
+    ///     联网（Turbo-640 重做）：开关打开时按需联网——
+    ///     1) 消息里带网址 → 直接抓取该网页正文；2) 其余由同端点规划器小调用
+    ///     判断是否需要搜索并生成高质量搜索词，再抓 cn.bing.com。
+    ///     资料注入系统提示并附使用规范，杜绝"我无法联网"式回答。
+    ///     来源收集进 sourcesOut 供面板展示。返回注入后的系统提示。
+    /// </summary>
+    private async Task<string> InjectWebKnowledgeAsync(AiEndpoint endpoint, List<AiChatMessage> messages, string systemPrompt, List<object>? sourcesOut)
+    {
+        var knowledge = await BuildWebKnowledgeAsync(endpoint, messages, sourcesOut);
+        if (string.IsNullOrEmpty(knowledge))
         {
-            candidates.Add(configuredModel);
+            return systemPrompt;
+        }
+
+        return systemPrompt + "\n\n" + knowledge
+            + "\n\n【联网使用规范】上面是你刚刚通过内置联网工具真实抓取到的网页/搜索资料。"
+            + "回答时优先依据这些资料，涉及网络信息时注明来自网络；"
+            + "绝不要声称\"无法联网\"或\"没有最新信息\"——你刚刚已经联网了。"
+            + "若资料仍不足以回答，请如实说明缺少哪方面信息。";
+    }
+
+    /// <summary>
+    ///     依次尝试的模型：先用配置的模型；内置端点再接降级链（glm-4.5-flash,
+    ///     glm-4-flash），自定义端点按配置使用、不降级。
+    /// </summary>
+    private static List<string> BuildModelCandidates(AiEndpoint endpoint)
+    {
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(endpoint.Model))
+        {
+            candidates.Add(endpoint.Model);
         }
 
         if (!endpoint.Custom)
@@ -1064,9 +1170,28 @@ public class AiService
             }
         }
 
-        foreach (var model in candidates)
+        return candidates;
+    }
+
+    private async Task<string?> ChatAsync(List<AiChatMessage> messages, string systemPrompt, bool inGame, bool webSearch, List<object>? sourcesOut = null, int maxTokens = 512)
+    {
+        var endpoint = GetEndpoint(inGame);
+        // 开源版不内置任何 API Key：未配置时直接给出设置指引，不再请求。
+        if (string.IsNullOrWhiteSpace(endpoint.Key))
         {
-            var reply = await TryChatOnceAsync(model, messages, systemPrompt, inGame, false);
+            _logger.LogWarning("[AI] No API key configured; AI chat disabled. Set a key in panel AI settings, config.json (WebAdmin:AiApiKey) or FMPOSTOR_AI_API_KEY.");
+            return NotConfiguredReply;
+        }
+
+        if (webSearch)
+        {
+            systemPrompt = await InjectWebKnowledgeAsync(endpoint, messages, systemPrompt, sourcesOut);
+        }
+
+        var configuredModel = endpoint.Model;
+        foreach (var model in BuildModelCandidates(endpoint))
+        {
+            var reply = await TryChatOnceAsync(model, messages, systemPrompt, inGame, false, maxTokens: maxTokens);
             if (reply != null)
             {
                 if (!model.Equals(configuredModel, StringComparison.OrdinalIgnoreCase))
@@ -1083,15 +1208,348 @@ public class AiService
         return null;
     }
 
-    private async Task<string?> TryChatOnceAsync(string model, List<AiChatMessage> messages, string systemPrompt, bool inGame, bool webSearch, bool useTools = true)
+    private async Task<string?> TryChatOnceAsync(string model, List<AiChatMessage> messages, string systemPrompt, bool inGame, bool webSearch, bool useTools = true, int maxTokens = 512)
     {
         var endpoint = GetEndpoint(inGame);
         // 运行时检测当前生效的模型/服务商，把真实身份写进系统提示：
         // 玩家和管理员问"你是谁"时，AI 能如实报出厂商与模型名。
         systemPrompt = BuildIdentityLine(endpoint, model, inGame) + "\n" + systemPrompt;
         return endpoint.Format == "claude"
-            ? await TryClaudeAsync(endpoint, model, messages, systemPrompt)
-            : await TryOpenAiAsync(endpoint, model, messages, systemPrompt, webSearch, useTools);
+            ? await TryClaudeAsync(endpoint, model, messages, systemPrompt, maxTokens)
+            : await TryOpenAiAsync(endpoint, model, messages, systemPrompt, webSearch, useTools, maxTokens);
+    }
+
+    // ========== 流式输出（面板） ==========
+
+    /// <summary>
+    ///     流式对话：与 ChatAsync 相同的联网/降级流程，但模型输出按片段通过 emit
+    ///     实时推给调用方（"status" 状态提示 / "think" 模型思考中 / "delta" 正文片段）。
+    ///     某个模型还没输出任何内容就失败时换下一个模型；已经输出一部分后中断则
+    ///     返回已输出的部分并带上错误说明。
+    /// </summary>
+    private async Task<(string? Reply, string? Error)> ChatStreamAsync(
+        List<AiChatMessage> messages,
+        string systemPrompt,
+        bool webSearch,
+        List<object>? sourcesOut,
+        Func<string, string, Task> emit,
+        int maxTokens,
+        System.Threading.CancellationToken ct)
+    {
+        var endpoint = GetEndpoint(inGame: false);
+        if (string.IsNullOrWhiteSpace(endpoint.Key))
+        {
+            _logger.LogWarning("[AI] No API key configured; AI chat disabled.");
+            await emit("delta", NotConfiguredReply);
+            return (NotConfiguredReply, null);
+        }
+
+        if (webSearch)
+        {
+            await emit("status", "search");
+            systemPrompt = await InjectWebKnowledgeAsync(endpoint, messages, systemPrompt, sourcesOut);
+            await emit("status", "answer");
+        }
+
+        foreach (var model in BuildModelCandidates(endpoint))
+        {
+            ct.ThrowIfCancellationRequested();
+            var prompt = BuildIdentityLine(endpoint, model, false) + "\n" + systemPrompt;
+            var (reply, started, error) = endpoint.Format == "claude"
+                ? await StreamClaudeAsync(endpoint, model, messages, prompt, maxTokens, emit, ct)
+                : await StreamOpenAiAsync(endpoint, model, messages, prompt, maxTokens, emit, ct);
+
+            if (started)
+            {
+                if (!model.Equals(endpoint.Model, StringComparison.OrdinalIgnoreCase))
+                {
+                    _logger.LogInformation("[AI] Model {Model} unavailable, fell back to {Fallback} (stream).", endpoint.Model, model);
+                }
+
+                return (reply, error);
+            }
+
+            _logger.LogWarning("[AI] Model {Model} stream failed before output, trying next model...", model);
+        }
+
+        return (null, "AI 模型访问量大，请稍后再试。");
+    }
+
+    /// <summary>
+    ///     OpenAI 兼容流式接口（stream=true，SSE：data: {choices[0].delta.content}，以
+    ///     data: [DONE] 结束）。思考型模型的 reasoning_content 不输出，只提示一次"思考中"。
+    ///     接口无视 stream 直接回整段 JSON 时也能处理。
+    /// </summary>
+    private async Task<(string? Reply, bool Started, string? Error)> StreamOpenAiAsync(
+        AiEndpoint endpoint, string model, List<AiChatMessage> messages, string systemPrompt, int maxTokens,
+        Func<string, string, Task> emit, System.Threading.CancellationToken ct)
+    {
+        var all = new List<AiChatMessage> { new() { Role = "system", Content = systemPrompt } };
+        all.AddRange(messages);
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = model,
+            ["messages"] = all,
+            ["max_tokens"] = maxTokens,
+            ["temperature"] = 0.6,
+            ["stream"] = true,
+        };
+
+        var sb = new StringBuilder();
+        try
+        {
+            using var cts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(150));
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint.BaseUrl + "/chat/completions");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", endpoint.Key);
+            request.Headers.Accept.ParseAdd("text/event-stream");
+            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                var errBody = await response.Content.ReadAsStringAsync(cts.Token);
+                _logger.LogWarning("[AI] Model {Model} stream API error {Status}: {Body}", model, (int)response.StatusCode, Truncate(errBody, 300));
+                return (null, false, null);
+            }
+
+            var mediaType = response.Content.Headers.ContentType?.MediaType ?? "";
+            if (mediaType.Contains("json", StringComparison.OrdinalIgnoreCase))
+            {
+                // 接口不支持流式，直接给了完整结果。
+                var body = await response.Content.ReadAsStringAsync(cts.Token);
+                using var doc = JsonDocument.Parse(body);
+                if (doc.RootElement.TryGetProperty("choices", out var choices) && choices.GetArrayLength() > 0
+                    && choices[0].TryGetProperty("message", out var msg) && msg.TryGetProperty("content", out var content)
+                    && content.ValueKind == JsonValueKind.String && !string.IsNullOrEmpty(content.GetString()))
+                {
+                    var text = content.GetString()!;
+                    await emit("delta", text);
+                    return (text, true, null);
+                }
+
+                _logger.LogWarning("[AI] Model {Model} unexpected stream response: {Body}", model, Truncate(body, 300));
+                return (null, false, null);
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cts.Token);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var thinkSent = false;
+            string? line;
+            while ((line = await reader.ReadLineAsync(cts.Token)) != null)
+            {
+                if (!line.StartsWith("data:", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var data = line[5..].Trim();
+                if (data == "[DONE]")
+                {
+                    break;
+                }
+
+                if (data.Length == 0)
+                {
+                    continue;
+                }
+
+                JsonDocument chunk;
+                try
+                {
+                    chunk = JsonDocument.Parse(data);
+                }
+                catch (JsonException)
+                {
+                    continue;
+                }
+
+                using (chunk)
+                {
+                    var root = chunk.RootElement;
+                    if (root.TryGetProperty("error", out var err))
+                    {
+                        _logger.LogWarning("[AI] Model {Model} stream error: {Err}", model, Truncate(err.ToString(), 300));
+                        return sb.Length > 0 ? (sb.ToString(), true, "回复中断") : (null, false, null);
+                    }
+
+                    if (!root.TryGetProperty("choices", out var choices) || choices.ValueKind != JsonValueKind.Array || choices.GetArrayLength() == 0)
+                    {
+                        continue;
+                    }
+
+                    if (!choices[0].TryGetProperty("delta", out var delta) || delta.ValueKind != JsonValueKind.Object)
+                    {
+                        continue;
+                    }
+
+                    if (delta.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String)
+                    {
+                        var piece = c.GetString();
+                        if (!string.IsNullOrEmpty(piece))
+                        {
+                            sb.Append(piece);
+                            await emit("delta", piece);
+                        }
+                    }
+                    else if (!thinkSent && sb.Length == 0 && delta.TryGetProperty("reasoning_content", out var rc) && rc.ValueKind == JsonValueKind.String)
+                    {
+                        thinkSent = true;
+                        await emit("think", "");
+                    }
+                }
+            }
+
+            return sb.Length > 0 ? (sb.ToString(), true, null) : (null, false, null);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw; // 浏览器断开：交给调用方
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[AI] Model {Model} stream request failed.", model);
+            return sb.Length > 0 ? (sb.ToString(), true, "回复中断") : (null, false, null);
+        }
+    }
+
+    /// <summary>
+    ///     Anthropic Messages 流式接口（stream=true，SSE 事件 content_block_delta 里的
+    ///     text_delta；thinking_delta 只提示一次"思考中"）。
+    /// </summary>
+    private async Task<(string? Reply, bool Started, string? Error)> StreamClaudeAsync(
+        AiEndpoint endpoint, string model, List<AiChatMessage> messages, string systemPrompt, int maxTokens,
+        Func<string, string, Task> emit, System.Threading.CancellationToken ct)
+    {
+        var payload = new Dictionary<string, object?>
+        {
+            ["model"] = model,
+            ["max_tokens"] = maxTokens,
+            ["temperature"] = 0.6,
+            ["system"] = systemPrompt,
+            ["messages"] = messages,
+            ["stream"] = true,
+        };
+
+        var sb = new StringBuilder();
+        try
+        {
+            using var cts = System.Threading.CancellationTokenSource.CreateLinkedTokenSource(ct);
+            cts.CancelAfter(TimeSpan.FromSeconds(150));
+            using var request = new HttpRequestMessage(HttpMethod.Post, endpoint.BaseUrl + "/messages");
+            request.Headers.TryAddWithoutValidation("x-api-key", endpoint.Key);
+            request.Headers.TryAddWithoutValidation("anthropic-version", "2023-06-01");
+            request.Headers.Accept.ParseAdd("text/event-stream");
+            request.Content = new StringContent(JsonSerializer.Serialize(payload), Encoding.UTF8, "application/json");
+
+            using var response = await Http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+            if (!response.IsSuccessStatusCode)
+            {
+                var errBody = await response.Content.ReadAsStringAsync(cts.Token);
+                _logger.LogWarning("[AI] Claude model {Model} stream API error {Status}: {Body}", model, (int)response.StatusCode, Truncate(errBody, 300));
+                return (null, false, null);
+            }
+
+            await using var stream = await response.Content.ReadAsStreamAsync(cts.Token);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            var thinkSent = false;
+            string? line;
+            while ((line = await reader.ReadLineAsync(cts.Token)) != null)
+            {
+                if (!line.StartsWith("data:", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                var data = line[5..].Trim();
+                if (data.Length == 0)
+                {
+                    continue;
+                }
+
+                JsonDocument chunk;
+                try
+                {
+                    chunk = JsonDocument.Parse(data);
+                }
+                catch (JsonException)
+                {
+                    continue;
+                }
+
+                using (chunk)
+                {
+                    var root = chunk.RootElement;
+                    var type = root.TryGetProperty("type", out var tp) ? tp.GetString() : null;
+                    if (type == "message_stop")
+                    {
+                        break;
+                    }
+
+                    if (type == "error")
+                    {
+                        _logger.LogWarning("[AI] Claude model {Model} stream error: {Err}", model, Truncate(data, 300));
+                        return sb.Length > 0 ? (sb.ToString(), true, "回复中断") : (null, false, null);
+                    }
+
+                    if (type != "content_block_delta" || !root.TryGetProperty("delta", out var delta))
+                    {
+                        continue;
+                    }
+
+                    var dtype = delta.TryGetProperty("type", out var dt) ? dt.GetString() : null;
+                    if (dtype == "text_delta" && delta.TryGetProperty("text", out var tx))
+                    {
+                        var piece = tx.GetString();
+                        if (!string.IsNullOrEmpty(piece))
+                        {
+                            sb.Append(piece);
+                            await emit("delta", piece);
+                        }
+                    }
+                    else if (dtype == "thinking_delta" && !thinkSent && sb.Length == 0)
+                    {
+                        thinkSent = true;
+                        await emit("think", "");
+                    }
+                }
+            }
+
+            return sb.Length > 0 ? (sb.ToString(), true, null) : (null, false, null);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[AI] Claude model {Model} stream request failed.", model);
+            return sb.Length > 0 ? (sb.ToString(), true, "回复中断") : (null, false, null);
+        }
+    }
+
+    // ========== Agent 联网工具 ==========
+
+    /// <summary>
+    ///     Agent 的 web_search / fetch_webpage 工具：给网址就抓网页正文，否则用
+    ///     cn.bing.com 搜索。返回资料文本（失败为 null）与来源列表。
+    /// </summary>
+    public async Task<(string? Text, List<object> Sources)> AgentWebAsync(string? query, string? url)
+    {
+        var sources = new List<object>();
+        if (!GetSettings().WebSearchEnabled)
+        {
+            return ("联网搜索已在 AI 设置中关闭。", sources);
+        }
+
+        if (!string.IsNullOrWhiteSpace(url))
+        {
+            var text = await TryFetchUrlPagesAsync(url.Trim(), sources);
+            return (text, sources);
+        }
+
+        var result = await BingSearchAsync(query, sources);
+        return (result, sources);
     }
 
     /// <summary>
@@ -1187,7 +1645,7 @@ public class AiService
                 // retry the same model once without tools before giving up.
                 if (webSearch && useTools && (int)response.StatusCode is 400 or 422)
                 {
-                    return await TryOpenAiAsync(endpoint, model, messages, systemPrompt, webSearch, useTools: false);
+                    return await TryOpenAiAsync(endpoint, model, messages, systemPrompt, webSearch, useTools: false, maxTokens: maxTokens, temperature: temperature);
                 }
 
                 return null;
@@ -1219,12 +1677,12 @@ public class AiService
     ///     x-api-key + anthropic-version headers, system prompt as a top-level
     ///     field, response content[0].text.
     /// </summary>
-    private async Task<string?> TryClaudeAsync(AiEndpoint endpoint, string model, List<AiChatMessage> messages, string systemPrompt)
+    private async Task<string?> TryClaudeAsync(AiEndpoint endpoint, string model, List<AiChatMessage> messages, string systemPrompt, int maxTokens = 512)
     {
         var payload = new Dictionary<string, object?>
         {
             ["model"] = model,
-            ["max_tokens"] = 512,
+            ["max_tokens"] = maxTokens,
             ["temperature"] = 0.6,
             ["system"] = systemPrompt,
             ["messages"] = messages,
@@ -1280,43 +1738,56 @@ public class AiService
             return (false, null, "消息不能为空。用法: /aichat 内容");
         }
 
-        if (!GetSettings().InGameChatEnabled)
+        var settings = GetSettings();
+        if (!settings.InGameChatEnabled)
         {
             return (false, null, "AI 聊天功能未开启，请联系管理员。");
         }
 
         var now = DateTime.Now;
-        var systemPrompt = GetSettings().SystemPrompt
+        var systemPrompt = settings.SystemPrompt
             + $"\n当前时间：{now:yyyy-MM-dd HH:mm:ss}（服务器本地时间）\n"
             + $"当前房间：{gameCode}\n"
             + $"本房间玩家：{(playerNames.Count > 0 ? string.Join("、", playerNames) : "无")}\n"
             + "即使对局正在进行，你也无法知道任何对局信息（谁是什么角色、任务进度、投票、击杀等），"
             + "玩家问到时如实说明，并给出 Among Us 通用攻略建议。"
-            + "\n输出格式要求：游戏内聊天框是纯文本，不支持 Markdown。禁止使用 **加粗**、# 标题、表格、反引号等符号；"
-            + "需要分段时使用【小标题】、换行和 1. 2. 3. 序号；回复总长控制在 400 字以内。";
+            + (settings.InGameRichText ? InGameRichTextRules : InGamePlainTextRules);
 
+        var max = settings.InGameMaxContextMessages;
         var context = GetGameContext(playerKey);
         List<AiChatMessage> snapshot;
-        lock (context)
+        lock (context.Messages)
         {
-            AppendContext(context, "user", message, GetSettings().MaxContextMessages);
-            snapshot = context.ToList();
+            AppendContext(context.Messages, "user", message, max);
+            snapshot = context.Messages.ToList();
         }
 
-        // In-game chat uses the in-game endpoint (custom key/url/model if
-        // configured) and enables web search on the built-in endpoint.
-        var reply = await ChatAsync(snapshot, systemPrompt, inGame: true, webSearch: GetSettings().WebSearchEnabled);
+        // In-game chat uses the in-game endpoint (custom key/url/model if configured).
+        var webSearch = settings.WebSearchEnabled && settings.InGameWebSearchEnabled;
+        var reply = await ChatAsync(snapshot, systemPrompt, inGame: true, webSearch: webSearch);
 
         if (string.IsNullOrEmpty(reply))
         {
+            // 失败的这一问不留在上下文里，免得下一问带着一条没有回答的问题。
+            lock (context.Messages)
+            {
+                if (context.Messages.Count > 0 && context.Messages[^1].Role == "user")
+                {
+                    context.Messages.RemoveAt(context.Messages.Count - 1);
+                }
+            }
+
             return (false, null, "AI 模型访问量大，请稍后再试。");
         }
 
-        reply = SanitizeGameReply(reply);
+        reply = settings.InGameRichText
+            ? AmongUsRichText.Sanitize(reply, InGameMaxVisibleChars)
+            : AmongUsRichText.Strip(reply, InGameMaxVisibleChars + 100);
 
-        lock (context)
+        lock (context.Messages)
         {
-            AppendContext(context, "assistant", reply, GetSettings().MaxContextMessages);
+            AppendContext(context.Messages, "assistant", reply, max);
+            context.LastUsed = DateTime.UtcNow;
         }
 
         AddRecord(new AiChatRecord
@@ -1338,6 +1809,21 @@ public class AiService
         return (true, reply, null);
     }
 
+    private const int InGameMaxVisibleChars = 450;
+
+    private const string InGamePlainTextRules =
+        "\n输出格式要求：游戏内聊天框是纯文本，不支持 Markdown。禁止使用 **加粗**、# 标题、表格、反引号等符号；"
+        + "需要分段时使用【小标题】、换行和 1. 2. 3. 序号；回复总长控制在 400 字以内。";
+
+    private const string InGameRichTextRules =
+        "\n输出格式要求：游戏内聊天框不支持 Markdown（禁止 **、#、表格、反引号），但支持以下富文本标签，可以适度使用让回复更好读：\n"
+        + "· 加粗 <b>文字</b>；斜体 <i>文字</i>；下划线 <u>文字</u>；删除线 <s>文字</s>\n"
+        + "· 放大/缩小 <size=130%>文字</size>、<size=80%>文字</size>（只能用百分比，60%~160%）\n"
+        + "· 颜色 <color=#FF3B30>文字</color>（十六进制，或 red/green/blue/orange/purple/pink/cyan/yellow）；聊天气泡是白底，不要用白色或很浅的颜色\n"
+        + "· 字重 <font-weight=300>变细</font-weight>、<font-weight=800>更粗</font-weight>（100~900）\n"
+        + "使用规范：标签必须成对闭合；只给小标题、关键词、数字等重点加样式，不要整段套标签；"
+        + "小标题可以用 <b><size=110%>标题</size></b>；需要分段时用换行和 1. 2. 3. 序号；回复总长控制在 400 字以内。";
+
     /// <summary>
     ///     Panel chat: admin talks to the AI, optionally asking it to analyze
     ///     server data (behavior logs, stats, footprints, replays, chat logs, reports).
@@ -1348,19 +1834,90 @@ public class AiService
         string? panelUser = null,
         string kind = "chat",
         bool useContext = true,
-        List<object>? sourcesOut = null)
+        List<object>? sourcesOut = null,
+        bool? webSearch = null)
     {
         if (string.IsNullOrWhiteSpace(message))
         {
             return (false, null, "消息不能为空。");
         }
 
+        var prep = PreparePanelChat(message, context, panelUser, kind, useContext);
+        var reply = await ChatAsync(prep.Snapshot, prep.SystemPrompt, inGame: false, webSearch: PanelWebSearch(kind, webSearch), sourcesOut, PanelMaxTokens);
+
+        if (string.IsNullOrEmpty(reply))
+        {
+            DropPendingQuestion(prep.Context);
+            return (false, null, "AI 模型访问量大，请稍后再试。");
+        }
+
+        FinishPanelChat(message, reply, prep, panelUser, kind);
+        return (true, reply, null);
+    }
+
+    /// <summary>
+    ///     面板流式对话（/api/ai/chat-stream）：准备与收尾和 PanelChatAsync 完全一致，
+    ///     模型输出通过 emit 实时推送。中途断开（浏览器关掉）时已输出的部分照常
+    ///     写入上下文与记录。
+    /// </summary>
+    public async Task<(bool Ok, string? Reply, string? Error)> PanelChatStreamAsync(
+        string message,
+        string? context,
+        string? panelUser,
+        string kind,
+        bool? webSearch,
+        List<object> sourcesOut,
+        Func<string, string, Task> emit,
+        System.Threading.CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(message))
+        {
+            return (false, null, "消息不能为空。");
+        }
+
+        var prep = PreparePanelChat(message, context, panelUser, kind, useContext: true);
+        string? reply;
+        string? error;
+        try
+        {
+            (reply, error) = await ChatStreamAsync(prep.Snapshot, prep.SystemPrompt, PanelWebSearch(kind, webSearch), sourcesOut, emit, PanelMaxTokens, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            DropPendingQuestion(prep.Context);
+            throw;
+        }
+
+        if (string.IsNullOrEmpty(reply))
+        {
+            DropPendingQuestion(prep.Context);
+            return (false, null, error ?? "AI 模型访问量大，请稍后再试。");
+        }
+
+        FinishPanelChat(message, reply, prep, panelUser, kind);
+        return (true, reply, error);
+    }
+
+    private const int PanelMaxTokens = 1024;
+
+    private sealed record PanelChatPrep(string SystemPrompt, List<AiChatMessage> Snapshot, ConvContext? Context, int Max);
+
+    /// <summary>Agent 的每一轮都是工具协议消息，不走自动联网判断（它有自己的 web_search 工具）。</summary>
+    private bool PanelWebSearch(string kind, bool? requested)
+    {
+        return GetSettings().WebSearchEnabled && kind != "agent" && requested != false;
+    }
+
+    private PanelChatPrep PreparePanelChat(string message, string? context, string? panelUser, string kind, bool useContext)
+    {
+        var settings = GetSettings();
         var now = DateTime.Now;
-        var systemPrompt = GetSettings().SystemPrompt
+        var systemPrompt = settings.SystemPrompt
             + $"\n当前时间：{now:yyyy-MM-dd HH:mm:ss}（服务器本地时间）\n"
             + "你是管理员的管理助手。如果管理员要求分析服务器数据，请基于提供的数据客观回答；数据不足时明确说明。"
             + "如果管理员问及其他话题（包括 Among Us 玩法攻略），以 AU 攻略专家身份正常回答。"
-            + "\n注意：当前是管理面板对话，不涉及具体房间，没有房间号和玩家名单上下文，不要提及或猜测它们。";
+            + "\n注意：当前是管理面板对话，不涉及具体房间，没有房间号和玩家名单上下文，不要提及或猜测它们。"
+            + "\n面板会把你的回复按 Markdown 渲染：可以使用简单格式：**加粗**、- 列表、1. 序号、`代码`、### 小标题（不支持表格）。";
 
         var extraData = context != null ? BuildAnalysisData(context) : null;
         if (!string.IsNullOrEmpty(extraData))
@@ -1368,28 +1925,49 @@ public class AiService
             systemPrompt += "\n\n【管理员请求分析的数据】\n" + extraData;
         }
 
-        List<AiChatMessage> snapshot;
-        if (useContext)
+        if (!useContext)
         {
-            AppendContext(_panelContext, "user", message, GetSettings().MaxContextMessages);
-            snapshot = _panelContext.ToList();
-        }
-        else
-        {
-            // 一次性对话（定时任务等后台调用）：不读写面板共享上下文，
+            // 一次性对话（定时任务等后台调用）：不读写面板上下文，
             // 避免计划的自动提示词污染管理员正在进行的对话记忆。
-            snapshot = new List<AiChatMessage> { new() { Role = "user", Content = message } };
-        }
-        var reply = await ChatAsync(snapshot, systemPrompt, inGame: false, webSearch: GetSettings().WebSearchEnabled, sourcesOut);
-
-        if (string.IsNullOrEmpty(reply))
-        {
-            return (false, null, "AI 模型访问量大，请稍后再试。");
+            return new PanelChatPrep(systemPrompt, new List<AiChatMessage> { new() { Role = "user", Content = message } }, null, 0);
         }
 
-        if (useContext)
+        var max = settings.MaxContextMessages;
+        var ctx = GetPanelContext(panelUser, kind);
+        List<AiChatMessage> snapshot;
+        lock (ctx.Messages)
         {
-            AppendContext(_panelContext, "assistant", reply, GetSettings().MaxContextMessages);
+            AppendContext(ctx.Messages, "user", message, max);
+            snapshot = ctx.Messages.ToList();
+        }
+
+        return new PanelChatPrep(systemPrompt, snapshot, ctx, max);
+    }
+
+    private static void DropPendingQuestion(ConvContext? ctx)
+    {
+        if (ctx == null)
+        {
+            return;
+        }
+
+        lock (ctx.Messages)
+        {
+            if (ctx.Messages.Count > 0 && ctx.Messages[^1].Role == "user")
+            {
+                ctx.Messages.RemoveAt(ctx.Messages.Count - 1);
+            }
+        }
+    }
+
+    private void FinishPanelChat(string message, string reply, PanelChatPrep prep, string? panelUser, string kind)
+    {
+        if (prep.Context != null)
+        {
+            lock (prep.Context.Messages)
+            {
+                AppendContext(prep.Context.Messages, "assistant", reply, prep.Max);
+            }
         }
 
         var recordKind = kind == "agent" ? "agent" : kind == "schedule" ? "schedule" : "chat";
@@ -1407,16 +1985,22 @@ public class AiService
         });
 
         _logger.LogDebug("[AI] Panel chat: \"{Msg}\" -> \"{Reply}\"", Truncate(message, 60), Truncate(reply, 60));
-        return (true, reply, null);
     }
 
-    public Task<bool> ClearPanelContextAsync()
+    /// <summary>清空某个面板账号的对话上下文。scope: "chat" / "agent" / 其他 = 两者都清。</summary>
+    public Task<bool> ClearPanelContextAsync(string? panelUser, string? scope = null)
     {
-        lock (_lock)
+        if (scope != "agent")
         {
-            _panelContext.Clear();
-            return Task.FromResult(true);
+            _panelContexts.TryRemove(PanelContextKey(panelUser, "chat"), out _);
         }
+
+        if (scope != "chat")
+        {
+            _panelContexts.TryRemove(PanelContextKey(panelUser, "agent"), out _);
+        }
+
+        return Task.FromResult(true);
     }
 
     // ========== Analysis data builder ==========

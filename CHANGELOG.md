@@ -6,6 +6,33 @@
 
 ## 中文
 
+### Max-800.2-20261127
+
+上一版本：Max-800.1-20261122。可在面板「自动更新」一键升级。
+
+- 🐱 启动动画：控制台启动时，彩色 FANCHUAN 大字由代码猫拉出来——六行同时开拉，单数行从左往右、双数行从右往左，每行一只猫在最前面拖着字走（约 1 秒）。拉的过程中大字下方提示「按 Enter 跳过启动动画」，按 Enter 立即显示完整横幅；拉完提示消失，随后照常启动。输出被重定向（日志文件 / systemd）、控制台太窄，或设置环境变量 `FMPOSTOR_NO_ANIMATION=1` 时直接显示静态横幅。
+- 🔍 面板选项搜索：顶栏新增搜索框，可以搜索所有页面里的选项（页面名、卡片标题、选项名、输入框提示、下拉选项）。点结果自动切到对应页面、滚动到该选项并高亮。快捷键 `Ctrl+K` / `/` 聚焦，`↑` `↓` 选择，`Enter` 打开，`Esc` 关闭。手机端在侧边抽屉里。非管理员搜不到仅管理员可用的页面。
+
+#### 🤖 AI 助手
+
+- ⚡ 面板 AI 流式输出：回复边生成边显示，联网搜索 / 模型思考阶段有状态提示，可随时点「停止」。对话框上方可开关「流式输出」「联网搜索」（只对本浏览器生效）。OpenAI 兼容接口与 Claude 接口都支持；服务端是旧版本时面板自动退回普通请求。
+- 📝 面板 AI 回复支持简单排版：加粗、小标题、列表、行内代码 / 代码块、可点击链接。
+- 🌐 Agent 联网：Agent 新增 `web_search`（搜索）和 `fetch_webpage`（读取网页正文）两个查询工具，需要最新资料时自己去查，结束时列出访问过的网页。Agent 的工具往返不再触发自动联网判断，省掉每轮一次多余的模型调用。
+- 🧠 上下文：面板对话上下文改为按面板账号分开保存（以前所有账号共用一份），普通对话与 Agent 任务也分开，Agent 不会再清掉你的聊天记忆；Agent 会记住最近几次任务的“要求 → 结果”。对话框上方显示当前上下文条数（如 `6/20`）。
+- 🎮 游戏内 AI 富文本：`/aichat` 的回复使用 Among Us 聊天支持的加粗、斜体、下划线、删除线、放大缩小、颜色、字重来排版。服务端按白名单整理：字号限定 60%~160%，不允许接近白色的颜色（聊天气泡是白底），其他标签一律去掉，标签自动配对闭合，按可见字数截断不会切坏标签。可在「AI 设置」关闭，改回纯文本。
+- 🎮 游戏内上下文：每位玩家单独记忆，条数可在面板设置；闲置一段时间（默认 30 分钟）自动当作新话题；玩家发送 `/aichat clear` 可清空自己的上下文。请求失败的那一问不会留在上下文里。
+- ⚙️ 「AI 设置」新增「上下文与游戏内输出」：面板上下文条数、游戏内上下文条数、游戏内闲置自动清空、游戏内富文本、游戏内联网搜索（同时受联网总开关控制）。上下文条数可以设为 0（不带上下文）。
+- AI 聊天记录里，游戏内 AI 的回复按游戏里的样式预览。
+- Claude 格式的端点现在也会按需联网搜索。
+
+#### 🔌 断线重连：只接受真正的掉线
+
+- 🛡️ 现在只有网络掉线（超时、网络错误）才会保留重连位置。服务器自己断开的连接一律不保留：踢出、封禁、反作弊、带原因的面板踢出、房主移除玩家；玩家自己退出游戏也不保留。以前带原因的面板踢出和反作弊踢出会被误当成掉线。由 `Reconnect.OnlyNetworkDrops`（默认开启）控制。
+- 🧹 移除测试用配置项 `Reconnect.DevAllowKickReserve`：被踢出的人一律不保留重连位置。
+- 👑 房主重连（新开关 `Reconnect.HostReconnect`，默认关闭）：房主在对局中网络掉线时，服务器保留他的座位，同时把房主交给另一名在线、装了断线重连插件的玩家（活着的优先），其他人不会看到房主离开，对局继续。原房主回来后以普通玩家身份回到原座位，房主不还给他。需要对局已经开始（不在开场动画里），并且至少有一名其他玩家装了插件；否则房主像以前一样正常离开。开启前请先实测。
+- 🗳️ 会议快结束时不再放人进来：房主那边已经在展示投票结果、进入放逐动画，或投票只剩不到 10 秒时，会议中的重连 / 观战加入会被拒绝，保留的位置原样不动，散会后再输入房间号就是普通的重连。以前这时进来的人本机会议赶不上散会，一直停在投票界面，全房卡在散会结算上，带自动踢人的插件会把他踢掉，位置也跟着没了。这个问题与是不是房主无关，所有玩家都会遇到。
+- 🔌 配合 NebulaResume v3.0（会议中重连玩家的“已投票”标记修复、NOS 对局记录 / 地图动态复盘里重连玩家的轨迹接续、插件性能优化）。
+
 ### Max-800.1-20261122
 
 上一版本：Max-800.0-20261122。可在面板「自动更新」一键升级。
@@ -187,6 +214,33 @@
 ---
 
 ## English
+
+### Max-800.2-20261127
+
+Previous version: Max-800.1-20261122. Upgrade in one click from the panel's **Auto Update** page.
+
+- 🐱 Startup animation: code cats pull the coloured FANCHUAN banner into view. All six rows start together; odd rows are pulled left to right, even rows right to left, each by a cat walking at the front (about 1 second). While it plays, a hint under the banner says Enter skips it; pressing Enter shows the full banner at once. The hint disappears when the animation ends and startup carries on as usual. When output is redirected (log file / systemd), the console is too narrow, or `FMPOSTOR_NO_ANIMATION=1` is set, the static banner is shown instead.
+- 🔍 Settings search in the panel: a new search box in the top bar finds settings on every page (page names, section titles, setting names, input hints, dropdown options). Picking a result switches to that page, scrolls to the setting and highlights it. `Ctrl+K` / `/` to focus, `↑` `↓` to choose, `Enter` to open, `Esc` to close. On phones it lives in the side drawer. Non-admins don't see settings from admin-only pages.
+
+#### 🤖 AI assistant
+
+- ⚡ Streaming replies in the panel AI: text appears as it is generated, with status hints while it searches the web or the model is reasoning, and a **Stop** button. Toggles above the chat turn streaming and web search on or off (saved in this browser only). Works with OpenAI-compatible and Claude endpoints; against an older server the panel falls back to normal requests.
+- 📝 Panel AI replies get simple formatting: bold, headings, lists, inline code and code blocks, clickable links.
+- 🌐 Web access for the Agent: two new query tools, `web_search` and `fetch_webpage`, let it look things up when it needs current information, and the pages it visited are listed at the end. Agent tool rounds no longer go through the automatic web-search check, which saves one model call per round.
+- 🧠 Context: panel chat context is now kept per panel account (all accounts used to share one), and chat and Agent tasks are kept apart, so running the Agent no longer wipes your chat memory. The Agent remembers the request and result of its last few tasks. The chat shows how many messages are in context (for example `6/20`).
+- 🎮 Rich text for in-game AI: `/aichat` replies are formatted with the bold, italic, underline, strikethrough, size, colour and font-weight tags Among Us chat supports. The server filters them against an allowlist: sizes are limited to 60%–160%, near-white colours are dropped (chat bubbles are white), any other tag is removed, tags are closed automatically, and truncation never cuts a tag in half. Can be switched off in AI Settings to go back to plain text.
+- 🎮 In-game context: kept per player, with the message count set in the panel. After a period of inactivity (30 minutes by default) it starts a new topic, and players can send `/aichat clear` to reset their own context. A question that failed is not left in the context.
+- ⚙️ New **Context & in-game output** section in AI Settings: panel context messages, in-game context messages, in-game idle reset, in-game rich text, in-game web search (also needs the web-search master switch). Context can be set to 0 (no context).
+- In AI chat history, in-game AI replies are previewed the way they look in game.
+- Claude-format endpoints now also search the web when needed.
+
+#### 🔌 Reconnect: real network drops only
+
+- 🛡️ Only network drops (timeouts, network errors) keep a reconnect slot now. Nothing the server disconnects on purpose does: kicks, bans, anti-cheat, panel kicks with a reason, the host removing a player; neither does a player who quits on their own. Panel kicks with a reason and anti-cheat kicks used to be taken for drops. Controlled by `Reconnect.OnlyNetworkDrops` (on by default).
+- 🧹 Removed the testing option `Reconnect.DevAllowKickReserve`: kicked players never keep a reconnect slot.
+- 👑 Host reconnect (new switch `Reconnect.HostReconnect`, off by default): when the host drops from the network during a round, the server keeps their seat and hands the host role to another connected player who has the reconnect add-on (alive players first). The others never see the host leave, and the round goes on. The old host comes back into their seat as a normal player; the host role is not handed back. The round must have started (not in the intro) and at least one other player must have the add-on; otherwise the host leaves as before. Test it before turning it on in production.
+- 🗳️ No more joins at the very end of a meeting: once the host is showing the vote results, is in the exile scene, or voting has less than 10 seconds left, reconnects and spectator joins during the meeting are refused and the reserved slot is left untouched; entering the room code after the meeting is an ordinary reconnect. Before, a player who came in at that point never caught up with the meeting: their screen stayed on voting, the whole room got stuck settling the meeting, and add-ons that auto-kick players removed them, slot and all. This affected every player, not just the host.
+- 🔌 Pairs with NebulaResume v3.0 (vote-state fix for players who rejoin during a meeting, continuous tracks for reconnected players in NOS game records / the map replay, add-on performance work).
 
 ### Max-800.1-20261122
 

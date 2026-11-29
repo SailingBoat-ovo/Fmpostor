@@ -408,7 +408,7 @@ namespace Fmpostor.Server
         }
 
         /// <summary>Current build version shown in the startup panel and the web panel.</summary>
-        private const string DisplayVersion = "Max-800.1-20261122";
+        private const string DisplayVersion = "Max-800.2-20261127";
 
         /// <summary>
         ///     Prints the startup panel.
@@ -460,9 +460,16 @@ namespace Fmpostor.Server
                 ("╚═╝     ╚═╝  ╚═╝╚═╝  ╚═══╝ ╚═════╝╚═╝  ╚═╝ ╚═════╝ ╚═╝  ╚═╝╚═╝  ╚═══╝", ConsoleColor.DarkYellow),
             };
 
-            foreach (var (line, color) in art)
+            if (CanAnimate(art.Max(a => a.Item1.Length)))
             {
-                ColorWrite("   " + line, color);
+                PlayCatPullAnimation(art);
+            }
+            else
+            {
+                foreach (var (line, color) in art)
+                {
+                    ColorWrite("   " + line, color);
+                }
             }
 
             Console.WriteLine();
@@ -489,6 +496,216 @@ namespace Fmpostor.Server
             WriteItem("提示", "首次运行请检查 config.json 里的 Reconnect 段", ConsoleColor.DarkGray);
             WriteItem("反馈", "admin@fanchuanovo.cn", ConsoleColor.DarkGray);
             Console.WriteLine();
+        }
+
+        // ── 启动动画: 代码猫把 FANCHUAN 拉出来 ──
+        //   六行同时开拉, 单数行从左往右、双数行从右往左, 每行有一只猫在最前面拖着字走
+        //   (相邻两行错开几帧出发)。拉的过程中大字下面提示"按 Enter 跳过", 拉完提示消失,
+        //   随后照常启动。约 1 秒。
+        //   只在交互式控制台里播放; 输出被重定向(日志文件 / systemd)、控制台太窄, 或设置了
+        //   环境变量 FMPOSTOR_NO_ANIMATION=1 时直接画静态横幅。
+
+        private const string CatFacingRight = "~(=^.^=)";
+        private const string CatFacingLeft = "(=^.^=)~";
+        private const string SkipHint = "按 Enter 跳过启动动画";
+
+        private static bool CanAnimate(int artWidth)
+        {
+            try
+            {
+                if (Console.IsOutputRedirected)
+                {
+                    return false;
+                }
+
+                var off = Environment.GetEnvironmentVariable("FMPOSTOR_NO_ANIMATION");
+                if (!string.IsNullOrEmpty(off) && off != "0")
+                {
+                    return false;
+                }
+
+                // 右边要多留一只猫的位置, 不够宽就不播, 避免折行把画面挤乱。
+                return Console.WindowWidth >= 3 + artWidth + CatFacingRight.Length + 1;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        private static void PlayCatPullAnimation((string Line, ConsoleColor Color)[] art)
+        {
+            const int margin = 3;
+            const int stagger = 3;     // 相邻两行错开的帧数
+            const int step = 2;        // 每帧拉出的字符数
+            const int frameMs = 16;
+
+            var rows = art.Length;
+            var width = 0;
+            foreach (var (line, _) in art)
+            {
+                width = Math.Max(width, line.Length);
+            }
+
+            var catWidth = CatFacingRight.Length;
+            var fullWidth = margin + width + catWidth;   // 每行重画时覆盖的宽度
+
+            var cursorWasVisible = true;
+            try { cursorWasVisible = !OperatingSystem.IsWindows() || Console.CursorVisible; } catch { }
+            try { Console.CursorVisible = false; } catch { }
+
+            // 先占好位置: 大字 rows 行 + 提示 1 行。控制台在底部时这一步会让它滚动, 之后再取行号。
+            for (var i = 0; i <= rows; i++)
+            {
+                Console.WriteLine();
+            }
+
+            var top = -1;
+            try
+            {
+                top = Console.CursorTop - (rows + 1);
+                if (top < 0)
+                {
+                    throw new InvalidOperationException();
+                }
+
+                // 提示在大字正下方。
+                Console.SetCursorPosition(0, top + rows);
+                Console.ForegroundColor = ConsoleColor.DarkGray;
+                Console.Write(new string(' ', margin) + SkipHint);
+                Console.ResetColor();
+
+                var canSkip = !Console.IsInputRedirected;
+                var lastFrame = ((width + step - 1) / step) + (stagger * (rows - 1));
+                var skipped = false;
+
+                for (var frame = 0; frame <= lastFrame && !skipped; frame++)
+                {
+                    for (var r = 0; r < rows; r++)
+                    {
+                        var pos = Math.Clamp((frame - (r * stagger)) * step, 0, width);
+                        DrawPulledRow(top + r, art[r].Line.PadRight(width), art[r].Color, pos, r % 2 == 0, margin, catWidth, fullWidth);
+                    }
+
+                    if (canSkip && EnterPressed())
+                    {
+                        skipped = true;
+                        break;
+                    }
+
+                    Thread.Sleep(frameMs);
+                }
+
+                // 最终画面: 整行大字, 猫离场; 去掉提示。
+                for (var r = 0; r < rows; r++)
+                {
+                    Console.SetCursorPosition(0, top + r);
+                    Console.ForegroundColor = art[r].Color;
+                    Console.Write(new string(' ', margin) + art[r].Line.PadRight(width));
+                    Console.ResetColor();
+                    Console.Write(new string(' ', catWidth));
+                }
+
+                Console.SetCursorPosition(0, top + rows);
+                Console.Write(new string(' ', fullWidth));
+                Console.SetCursorPosition(0, top + rows);
+            }
+            catch
+            {
+                // 控制台不支持移动光标: 退回静态横幅。
+                Console.ResetColor();
+                try
+                {
+                    if (top >= 0)
+                    {
+                        Console.SetCursorPosition(0, top);
+                    }
+                }
+                catch { }
+
+                foreach (var (line, color) in art)
+                {
+                    ColorWrite(new string(' ', margin) + line, color);
+                }
+            }
+            finally
+            {
+                try { Console.CursorVisible = cursorWasVisible; } catch { }
+            }
+        }
+
+        /// <summary>
+        ///     画一行的一帧。fromLeft: 猫从左往右走, 字从左边露出; 否则猫从右往左走, 字从右边露出。
+        ///     pos = 已经拉出的字符数(0..width)。
+        /// </summary>
+        private static void DrawPulledRow(int row, string line, ConsoleColor color, int pos, bool fromLeft, int margin, int catWidth, int fullWidth)
+        {
+            var width = line.Length;
+            var done = pos >= width;
+            var baseCol = margin;   // 大字第一列
+
+            Console.SetCursorPosition(0, row);
+
+            if (fromLeft)
+            {
+                Console.Write(new string(' ', baseCol));
+                Console.ForegroundColor = color;
+                Console.Write(line.Substring(0, pos));
+                if (!done && pos > 0)
+                {
+                    Console.ForegroundColor = ConsoleColor.White;
+                    Console.Write(CatFacingRight);
+                    Console.ResetColor();
+                    Console.Write(new string(' ', Math.Max(0, fullWidth - baseCol - pos - catWidth)));
+                }
+                else
+                {
+                    Console.ResetColor();
+                    Console.Write(new string(' ', Math.Max(0, fullWidth - baseCol - pos)));
+                }
+            }
+            else
+            {
+                var start = baseCol + width - pos;   // 露出部分的起始列
+                if (!done && pos > 0)
+                {
+                    // 快拉完时猫会走出左边界: 只画还在屏幕内的部分。
+                    var catStart = start - catWidth;
+                    Console.Write(new string(' ', Math.Max(0, catStart)));
+                    Console.ForegroundColor = ConsoleColor.White;
+                    Console.Write(catStart >= 0 ? CatFacingLeft : CatFacingLeft.Substring(-catStart));
+                }
+                else
+                {
+                    Console.Write(new string(' ', start));
+                }
+
+                Console.ForegroundColor = color;
+                Console.Write(line.Substring(width - pos));
+                Console.ResetColor();
+                Console.Write(new string(' ', Math.Max(0, fullWidth - baseCol - width)));
+            }
+        }
+
+        /// <summary>动画期间按了 Enter 就跳过(期间按下的其它键会被丢掉)。</summary>
+        private static bool EnterPressed()
+        {
+            try
+            {
+                while (Console.KeyAvailable)
+                {
+                    var key = Console.ReadKey(true);
+                    if (key.Key == ConsoleKey.Enter)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch
+            {
+            }
+
+            return false;
         }
 
         /// <summary>Writes several coloured pieces on one line.</summary>

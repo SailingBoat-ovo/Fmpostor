@@ -103,7 +103,7 @@ namespace Fmpostor.Server.Net
                     player.Game.BanIp(Connection.EndPoint.Address);
                 }
 
-                await player.Game.HandleRemovePlayer(Id, DisconnectReason.Hacking);
+                await player.Game.HandleRemovePlayer(Id, DisconnectReason.Hacking, serverInitiated: true);
             }
 
             var disconnectMessage =
@@ -240,7 +240,8 @@ namespace Fmpostor.Server.Net
                         out var playerId,
                         out var reason);
 
-                    await Player!.Game.HandleRemovePlayer(playerId, (DisconnectReason)reason);
+                    // 房主要求移除某个玩家: 这是有意的移除, 不是掉线, 不保留重连位置。
+                    await Player!.Game.HandleRemovePlayer(playerId, (DisconnectReason)reason, serverInitiated: true);
                     break;
                 }
 
@@ -444,13 +445,24 @@ namespace Fmpostor.Server.Net
 
         public override async ValueTask HandleDisconnectAsync(string reason)
         {
+            // 断开分三类, 只有第三类才是"掉线", 才会保留重连位置:
+            //   1. 客户端发来断开请求(点了"离开游戏"等)      → 主动退出
+            //   2. 服务器自己断开的(踢出、封禁、反作弊、带原因的面板踢出) → 被服务器断开
+            //   3. 其余: Hazel 超时(ping 没回应 / 可靠包没 ack)、套接字错误 → 网络掉线
+            var isRemote = reason == "The remote sent a disconnect request";
+            var hazel = Connection as Fmpostor.Server.Net.Hazel.HazelConnection;
+            var serverInitiated = !isRemote && hazel?.ServerInitiatedDisconnect == true;
+
             try
             {
                 if (Player != null)
                 {
                     // The client never sends over the real disconnect reason so we always assume ExitGame
-                    var isRemote = reason == "The remote sent a disconnect request";
-                    await Player.Game.HandleRemovePlayer(Id, isRemote ? DisconnectReason.ExitGame : DisconnectReason.Error, voluntaryLeave: isRemote);
+                    await Player.Game.HandleRemovePlayer(
+                        Id,
+                        isRemote ? DisconnectReason.ExitGame : DisconnectReason.Error,
+                        voluntaryLeave: isRemote,
+                        serverInitiated: serverInitiated);
                 }
             }
             catch (Exception ex)

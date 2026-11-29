@@ -100,6 +100,7 @@
   // ---------- 顶栏控件进出抽屉 ----------
   function toolElements() {
     return [
+      $('globalSearch'),
       $('userDisplay'),
       $('langSelect'),
       $('refreshBtn'),

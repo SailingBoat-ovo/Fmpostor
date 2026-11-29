@@ -21,6 +21,7 @@ namespace Fmpostor.Server.Net.State
         public async ValueTask HandleStartGame(IMessageReader message)
         {
             GameState = GameStates.Starting;
+            RoundStartingAt = DateTimeOffset.UtcNow;
             ResetMeetingWindow();
 
             using var packet = MessageWriter.Get(MessageType.Reliable);
@@ -43,6 +44,7 @@ namespace Fmpostor.Server.Net.State
             }
 
             GameState = GameStates.Starting;
+            RoundStartingAt = DateTimeOffset.UtcNow;
             ResetMeetingWindow();
 
             using var packet = MessageWriter.Get(MessageType.Reliable);
@@ -105,9 +107,15 @@ namespace Fmpostor.Server.Net.State
             await _eventManager.CallAsync(new GameAlterEvent(this, isPublic));
         }
 
-        public async ValueTask HandleRemovePlayer(int playerId, DisconnectReason reason, bool skipReserve = false, bool voluntaryLeave = false)
+        /// <param name="serverInitiated">
+        ///     The server (or the host) removed the player on purpose. With
+        ///     <c>Reconnect.OnlyNetworkDrops</c> on, this is treated like a kick and no
+        ///     reconnect slot is kept.
+        /// </param>
+        public async ValueTask HandleRemovePlayer(int playerId, DisconnectReason reason, bool skipReserve = false, bool voluntaryLeave = false, bool serverInitiated = false)
         {
-            var deferred = await PlayerRemove(playerId, skipReserve: skipReserve, voluntaryLeave: voluntaryLeave);
+            var asKick = serverInitiated && _reconnectConfig.OnlyNetworkDrops;
+            var deferred = await PlayerRemove(playerId, fromKick: asKick, skipReserve: skipReserve, voluntaryLeave: voluntaryLeave);
 
             // When the removal was deferred for a possible reconnect, the slot is
             // still alive: do not announce the leave to the room, otherwise the

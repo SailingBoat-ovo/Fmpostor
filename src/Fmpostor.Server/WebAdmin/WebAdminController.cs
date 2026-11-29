@@ -44,7 +44,7 @@ public class WebAdminController : ControllerBase
     private readonly UpdateService _update;
     private readonly ILogger<WebAdminController> _logger;
 
-    private static readonly string PluginVersion = "Max-800.1-20261122";
+    private static readonly string PluginVersion = "Max-800.2-20261127";
 
     public WebAdminController(
         GameTrackerService tracker,
@@ -1943,6 +1943,10 @@ public class WebAdminController : ControllerBase
             panelRateSeconds = s.PanelRateSeconds,
             panelRateRounds = s.PanelRateRounds,
             webSearchEnabled = s.WebSearchEnabled,
+            inGameWebSearchEnabled = s.InGameWebSearchEnabled,
+            inGameMaxContextMessages = s.InGameMaxContextMessages,
+            inGameContextIdleMinutes = s.InGameContextIdleMinutes,
+            inGameRichText = s.InGameRichText,
         });
     }
 
@@ -1966,7 +1970,7 @@ public class WebAdminController : ControllerBase
             bool? inGameChatEnabled = body.TryGetProperty("inGameChatEnabled", out var ig) ? ig.GetBoolean() : null;
             string? systemPrompt = body.TryGetProperty("systemPrompt", out var sp) ? sp.GetString() : null;
             string? model = body.TryGetProperty("model", out var mo) ? mo.GetString() : null;
-            int? maxContextMessages = body.TryGetProperty("maxContextMessages", out var mc) ? mc.GetInt32() : null;
+            int? maxContextMessages = body.TryGetProperty("maxContextMessages", out var mc) && mc.ValueKind == JsonValueKind.Number ? mc.GetInt32() : null;
             string? panelApiKey = body.TryGetProperty("panelApiKey", out var pk) ? pk.GetString() : null;
             string? panelApiBaseUrl = body.TryGetProperty("panelApiBaseUrl", out var pb) ? pb.GetString() : null;
             string? panelApiFormat = body.TryGetProperty("panelApiFormat", out var pf) ? pf.GetString() : null;
@@ -1979,7 +1983,11 @@ public class WebAdminController : ControllerBase
             int? inGameRateRounds = body.TryGetProperty("inGameRateRounds", out var igr) && igr.ValueKind == JsonValueKind.Number ? igr.GetInt32() : (int?)null;
             int? panelRateSeconds = body.TryGetProperty("panelRateSeconds", out var prs) && prs.ValueKind == JsonValueKind.Number ? prs.GetInt32() : (int?)null;
             int? panelRateRounds = body.TryGetProperty("panelRateRounds", out var prr) && prr.ValueKind == JsonValueKind.Number ? prr.GetInt32() : (int?)null;
-            bool? webSearchEnabled = body.TryGetProperty("webSearchEnabled", out var wse) && wse.ValueKind == JsonValueKind.True || wse.ValueKind == JsonValueKind.False ? wse.GetBoolean() : (bool?)null;
+            bool? webSearchEnabled = ReadBool(body, "webSearchEnabled");
+            bool? inGameWebSearchEnabled = ReadBool(body, "inGameWebSearchEnabled");
+            bool? inGameRichText = ReadBool(body, "inGameRichText");
+            int? inGameMaxContextMessages = body.TryGetProperty("inGameMaxContextMessages", out var igm) && igm.ValueKind == JsonValueKind.Number ? igm.GetInt32() : (int?)null;
+            int? inGameContextIdleMinutes = body.TryGetProperty("inGameContextIdleMinutes", out var igi) && igi.ValueKind == JsonValueKind.Number ? igi.GetInt32() : (int?)null;
 
             // The panel echoes the masked key back when unchanged — a masked value
             // must never overwrite the real secret; treat it as "not modified".
@@ -1995,7 +2003,8 @@ public class WebAdminController : ControllerBase
             _ai.UpdateSettings(inGameChatEnabled, systemPrompt, model, maxContextMessages,
                 panelApiKey, inGameApiKey, panelApiBaseUrl, panelApiFormat, panelModel,
                 inGameApiBaseUrl, inGameApiFormat, inGameModel,
-                inGameRateSeconds, inGameRateRounds, panelRateSeconds, panelRateRounds, webSearchEnabled);
+                inGameRateSeconds, inGameRateRounds, panelRateSeconds, panelRateRounds, webSearchEnabled,
+                inGameWebSearchEnabled, inGameMaxContextMessages, inGameContextIdleMinutes, inGameRichText);
             _logService.AddLog("ai_settings", "Updated AI settings", GetClientIp());
             return Ok(new { success = true, message = "AI settings saved." });
         }
@@ -2050,14 +2059,15 @@ public class WebAdminController : ControllerBase
                 message = message[..16000];
             }
 
+            bool? webSearch = ReadBool(body, "webSearch");
             var sources = new List<object>();
-            var (ok, reply, error) = await _ai.PanelChatAsync(message, context, sessionUser, kind ?? "chat", useContext: true, sourcesOut: sources);
+            var (ok, reply, error) = await _ai.PanelChatAsync(message, context, sessionUser, kind ?? "chat", useContext: true, sourcesOut: sources, webSearch: webSearch);
             if (!ok)
             {
                 return BadRequest(new { success = false, message = error ?? "AI 无法回复，请稍后再试。" });
             }
 
-            return Ok(new { success = true, reply, sources });
+            return Ok(new { success = true, reply, sources, contextCount = _ai.GetPanelContextCount(sessionUser, kind == "agent" ? "agent" : "chat"), contextMax = _ai.GetSettings().MaxContextMessages });
         }
         catch (Exception ex)
         {
@@ -2065,6 +2075,189 @@ public class WebAdminController : ControllerBase
             _logger.LogWarning(ex, "[WebAdmin] Request to {Path} failed.", Request.Path);
             return BadRequest(new { success = false, message = "Invalid request: " + ex.GetType().Name + "." });
         }
+    }
+
+    /// <summary>
+    ///     POST /webadmin/api/ai/chat-stream — 与 /api/ai/chat 相同（鉴权、限流、参数），
+    ///     但以 SSE（text/event-stream）实时推送回复：每个事件一行 data: JSON，
+    ///     {t:"status",c:"search"|"answer"} / {t:"think"} / {t:"delta",c:"片段"} /
+    ///     {t:"done",reply,sources,contextCount,contextMax,warning?} / {t:"error",message}。
+    /// </summary>
+    [HttpPost("api/ai/chat-stream")]
+    public async Task AiChatStream([FromBody] JsonElement body)
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+        {
+            await WriteJsonStatusAsync(401, new { success = false, message = "Not authenticated." });
+            return;
+        }
+
+        if (!AiChatLimiter.Allow("ai:" + sessionUser))
+        {
+            await WriteJsonStatusAsync(429, new { success = false, message = "AI 请求过于频繁，请稍后再试。" });
+            return;
+        }
+
+        if (!_auth.IsAdmin(sessionUser))
+        {
+            var rateMsg = _ai.CheckAiRateLimit("panel:" + sessionUser, inGame: false);
+            if (rateMsg != null)
+            {
+                await WriteJsonStatusAsync(429, new { success = false, message = rateMsg });
+                return;
+            }
+        }
+
+        string message;
+        string? context;
+        string kind;
+        bool? webSearch;
+        try
+        {
+            message = body.TryGetProperty("message", out var msg) ? msg.GetString() ?? "" : "";
+            context = body.TryGetProperty("context", out var ctx) && ctx.ValueKind == JsonValueKind.String ? ctx.GetString() : null;
+            kind = body.TryGetProperty("kind", out var kd) && kd.ValueKind == JsonValueKind.String && kd.GetString() == "agent" ? "agent" : "chat";
+            webSearch = ReadBool(body, "webSearch");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[WebAdmin] Request to {Path} failed.", Request.Path);
+            await WriteJsonStatusAsync(400, new { success = false, message = "Invalid request: " + ex.GetType().Name + "." });
+            return;
+        }
+
+        if (message.Length > 16000)
+        {
+            message = message[..16000];
+        }
+
+        var ct = HttpContext.RequestAborted;
+        Response.StatusCode = 200;
+        Response.ContentType = "text/event-stream; charset=utf-8";
+        Response.Headers.CacheControl = "no-cache, no-store";
+        Response.Headers["X-Accel-Buffering"] = "no"; // nginx 反代时不要攒包
+        HttpContext.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpResponseBodyFeature>()?.DisableBuffering();
+
+        async Task Send(object payload)
+        {
+            await Response.WriteAsync("data: " + JsonSerializer.Serialize(payload) + "\n\n", ct);
+            await Response.Body.FlushAsync(ct);
+        }
+
+        try
+        {
+            await Send(new { t = "start" });
+            var sources = new List<object>();
+            var (ok, reply, error) = await _ai.PanelChatStreamAsync(message, context, sessionUser, kind, webSearch, sources,
+                (type, content) => Send(new { t = type, c = content }), ct);
+            if (!ok)
+            {
+                await Send(new { t = "error", message = error ?? "AI 无法回复，请稍后再试。" });
+                return;
+            }
+
+            await Send(new
+            {
+                t = "done",
+                reply,
+                sources,
+                warning = error,
+                contextCount = _ai.GetPanelContextCount(sessionUser, kind),
+                contextMax = _ai.GetSettings().MaxContextMessages,
+            });
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            // 浏览器关闭/中止：静默结束。
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[WebAdmin] AI stream failed.");
+            try
+            {
+                await Send(new { t = "error", message = "AI 无法回复，请稍后再试。" });
+            }
+            catch
+            {
+                // 连接已断开
+            }
+        }
+    }
+
+    /// <summary>
+    ///     POST /webadmin/api/ai/web — Agent 的联网工具（仅管理员）：
+    ///     {query} 用 cn.bing.com 搜索，{url} 抓取网页正文。
+    /// </summary>
+    [HttpPost("api/ai/web")]
+    public async Task<IActionResult> AiWeb([FromBody] JsonElement body)
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+            return Unauthorized(new { success = false, message = "Not authenticated." });
+        if (!_auth.IsAdmin(sessionUser))
+            return StatusCode(403, new { success = false, message = "Admin only." });
+        if (!AiChatLimiter.Allow("ai:" + sessionUser))
+            return StatusCode(429, new { success = false, message = "AI 请求过于频繁，请稍后再试。" });
+
+        try
+        {
+            var query = body.TryGetProperty("query", out var q) && q.ValueKind == JsonValueKind.String ? q.GetString() : null;
+            var url = body.TryGetProperty("url", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString() : null;
+            if (string.IsNullOrWhiteSpace(query) && string.IsNullOrWhiteSpace(url))
+            {
+                return BadRequest(new { success = false, message = "缺少 query 或 url。" });
+            }
+
+            if (query != null && query.Length > 200) query = query[..200];
+            if (url != null && url.Length > 500) url = url[..500];
+
+            var (text, sources) = await _ai.AgentWebAsync(query, url);
+            if (string.IsNullOrEmpty(text))
+            {
+                return Ok(new { success = false, message = string.IsNullOrWhiteSpace(url) ? "没有搜到结果。" : "网页无法访问或没有可读内容。", sources });
+            }
+
+            return Ok(new { success = true, text, sources });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[WebAdmin] Request to {Path} failed.", Request.Path);
+            return BadRequest(new { success = false, message = "Invalid request: " + ex.GetType().Name + "." });
+        }
+    }
+
+    /// <summary>GET /webadmin/api/ai/context-info — 当前账号普通对话上下文条数与上限。</summary>
+    [HttpGet("api/ai/context-info")]
+    public IActionResult GetAiContextInfo()
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+            return Unauthorized(new { success = false, message = "Not authenticated." });
+
+        return Ok(new { success = true, count = _ai.GetPanelContextCount(sessionUser), max = _ai.GetSettings().MaxContextMessages });
+    }
+
+    private static bool? ReadBool(JsonElement body, string name)
+    {
+        if (!body.TryGetProperty(name, out var v))
+        {
+            return null;
+        }
+
+        return v.ValueKind switch
+        {
+            JsonValueKind.True => true,
+            JsonValueKind.False => false,
+            _ => null,
+        };
+    }
+
+    private async Task WriteJsonStatusAsync(int status, object payload)
+    {
+        Response.StatusCode = status;
+        Response.ContentType = "application/json; charset=utf-8";
+        await Response.WriteAsync(JsonSerializer.Serialize(payload, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }));
     }
 
     /// <summary>
@@ -2096,13 +2289,14 @@ public class WebAdminController : ControllerBase
     ///     POST /webadmin/api/ai/context-clear — clear the panel AI context.
     /// </summary>
     [HttpPost("api/ai/context-clear")]
-    public async Task<IActionResult> ClearAiContext()
+    public async Task<IActionResult> ClearAiContext([FromQuery] string? scope = null)
     {
         var sessionUser = GetSessionUser();
         if (sessionUser == null)
             return Unauthorized(new { success = false, message = "Not authenticated." });
 
-        await _ai.ClearPanelContextAsync();
+        // 只清当前账号自己的上下文（scope=chat / agent，缺省两者都清）。
+        await _ai.ClearPanelContextAsync(sessionUser, scope);
         _logService.AddLog("ai_context_clear", "Cleared AI panel context", GetClientIp());
         return Ok(new { success = true, message = "AI 对话上下文已清空。" });
     }
