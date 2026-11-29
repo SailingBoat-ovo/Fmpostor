@@ -12,6 +12,7 @@ using Fmpostor.Api.Innersloth;
 using Fmpostor.Server.Extensions;
 using Fmpostor.Server.WebAdmin;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 namespace Fmpostor.Server.Http;
@@ -29,6 +30,7 @@ public sealed class GamesController : ControllerBase
     private readonly PlayerIdentityService _identityService;
     private readonly DeltaPortPoolService _portPool;
     private readonly WebAdminConfig _webAdminConfig;
+    private readonly ILogger<GamesController> _logger;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="GamesController"/> class.
@@ -36,8 +38,13 @@ public sealed class GamesController : ControllerBase
     /// <param name="gameManager">GameManager containing a list of games.</param>
     /// <param name="listingManager">ListingManager responsible for filtering.</param>
     /// <param name="serverConfig">Fmpostor configuration section containing the public ip address of this server.</param>
-    public GamesController(IGameManager gameManager, ListingManager listingManager, IOptions<ServerConfig> serverConfig, PlayerIdentityService identityService, DeltaPortPoolService portPool, IOptions<WebAdminConfig> webAdminConfig)
+    /// <param name="identityService">Login identities (PUID / friend code) matched to UDP joins.</param>
+    /// <param name="portPool">Delta port pool.</param>
+    /// <param name="webAdminConfig">WebAdmin configuration (proxy trust settings).</param>
+    /// <param name="logger">Logger.</param>
+    public GamesController(IGameManager gameManager, ListingManager listingManager, IOptions<ServerConfig> serverConfig, PlayerIdentityService identityService, DeltaPortPoolService portPool, IOptions<WebAdminConfig> webAdminConfig, ILogger<GamesController> logger)
     {
+        _logger = logger;
         _portPool = portPool;
         _gameManager = gameManager;
         _listingManager = listingManager;
@@ -88,6 +95,46 @@ public sealed class GamesController : ControllerBase
         }
 
         return (ushort)_hostServer.Port;
+    }
+
+    /// <summary>
+    ///     Re-registers the caller's identity from its own matchmaking token. Clients keep
+    ///     their token and only call /api/user now and then, but every create / join goes
+    ///     through /api/games with that token; without this, an identity registered before a
+    ///     server restart (or more than the identity TTL ago) is gone when the UDP join
+    ///     arrives and the player shows up without PUID / friend code.
+    /// </summary>
+    private void RefreshIdentityFromToken()
+    {
+        try
+        {
+            if (!TryReadToken(out var token))
+            {
+                return;
+            }
+
+            var puid = TokenController.SanitizePuid(token.Content?.ProductUserId);
+            if (string.IsNullOrEmpty(puid))
+            {
+                return;
+            }
+
+            var ip = ClientIpHelper.GetClientIp(Request, _webAdminConfig.TrustAllProxies, _webAdminConfig.TrustedProxies);
+            var existing = _identityService.LookupByPuid(puid);
+            var friendCode = existing != null && !string.IsNullOrEmpty(existing.FriendCode)
+                ? existing.FriendCode
+                : TokenController.KnownFriendCode(puid);
+
+            _identityService.Register(ip, puid, friendCode);
+            if (existing == null)
+            {
+                _logger.LogInformation("[Token] Identity PUID={Puid} restored from matchmaking token for IP {Ip}", puid, ip);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "[Token] Could not restore identity from matchmaking token");
+        }
     }
 
     private bool TryReadToken([NotNullWhen(true)] out TokenController.Token? token)
@@ -141,6 +188,7 @@ public sealed class GamesController : ControllerBase
         }
 
         var clientVersion = new GameVersion(token.Content.ClientVersion);
+        RefreshIdentityFromToken();
         var deltaPort = GetDeltaPort();
 
         var listings = _listingManager.FindListings(HttpContext, mapId, numImpostors, lang, clientVersion);
@@ -156,6 +204,7 @@ public sealed class GamesController : ControllerBase
     public IActionResult Post(int gameId)
     {
         // NOTE: this method is no longer used by Among Us 16.0.0 and is only kept for backwards compatibility
+        RefreshIdentityFromToken();
         var code = new GameCode(gameId);
         var game = _gameManager.Find(code);
 
@@ -175,12 +224,14 @@ public sealed class GamesController : ControllerBase
     [HttpPut]
     public IActionResult Put()
     {
+        RefreshIdentityFromToken();
         return Ok(HostServer.From(_hostServer.Ip, GetDeltaPort()));
     }
 
     [HttpGet("{gameId}")]
     public IActionResult Show([FromRoute] int gameId)
     {
+        RefreshIdentityFromToken();
         var code = new GameCode(gameId);
         var game = _gameManager.Find(code);
 

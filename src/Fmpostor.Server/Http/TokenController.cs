@@ -195,7 +195,16 @@ public sealed class TokenController : ControllerBase
 
     // ========== FriendCode resolution ==========
 
-    private static string? SanitizePuid(string? puid)
+    /// <summary>
+    ///     Friend code for a PUID without any network call: the persistent cache, else the
+    ///     same deterministic fallback the token exchange uses.
+    /// </summary>
+    internal static string KnownFriendCode(string puid)
+    {
+        return TryGetFriendCodeFromCache(puid) ?? PlayerIdentityService.GenerateFriendCode(puid);
+    }
+
+    internal static string? SanitizePuid(string? puid)
     {
         if (string.IsNullOrWhiteSpace(puid))
         {

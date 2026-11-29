@@ -6,6 +6,20 @@
 
 ## 中文
 
+### Max-800.2-20261129-fix4
+
+上一版本：Max-800.2-20261129-fix3。可在面板「自动更新」一键升级。
+
+#### 🪪 修复：服务端重启后，已在线的玩家好友码 / PUID 显示为空
+
+- 游戏客户端会一直沿用拿到的登录令牌，不会每次进房都重新请求 `/api/user`。服务端记下的身份只存在内存里、保留 10 分钟，所以服务端重启（包括自动更新）之后，或者拿令牌超过 10 分钟后再开房 / 进房的玩家，进房时对不上身份，面板「在线玩家」里好友码、FID、PUID 显示「-」，日志里是 `PUID:(none)`，而且日志里在他进房前找不到 `[Token]` 行。
+- 现在玩家每次开房、按房间号进房、看房间列表时（`/api/games`，请求里带着他自己的令牌），服务端都会按令牌里的 PUID 重新登记身份，好友码从本地缓存里取，不需要重新联网查询。日志里会出现 `[Token] Identity … restored from matchmaking token`。
+- `PUID:(none)` 的日志说明更准确：对不上身份是因为客户端最近一次请求来自另一个地址。
+
+#### 🧹 其他
+
+- 面板静态文件缓存版本号更新。
+
 ### Max-800.2-20261129-fix3
 
 上一版本：Max-800.2-20261129-fix2。可在面板「自动更新」一键升级。
@@ -269,6 +283,20 @@
 ---
 
 ## English
+
+### Max-800.2-20261129-fix4
+
+Previous version: Max-800.2-20261129-fix3. Upgrade in one click from the panel's auto-update page.
+
+#### 🪪 Fix: empty friend codes / PUIDs for players already online when the server restarts
+
+- Game clients keep using the login token they already have instead of calling `/api/user` before every join. The identity the server records is kept in memory for 10 minutes, so after a server restart (auto-updates included), or when a player creates / joins a room more than 10 minutes after getting the token, the join was not matched: friend code, FID and PUID showed as "-" under Online players, the log said `PUID:(none)`, and there was no `[Token]` line before the join.
+- Every create, join-by-code and room listing (`/api/games`, which carries the player's own token) now re-registers the identity from the PUID in the token, taking the friend code from the local cache without any network call. The log shows `[Token] Identity … restored from matchmaking token`.
+- The `PUID:(none)` log line now explains the mismatch: the client's latest request came from another address.
+
+#### 🧹 Other
+
+- The panel's static-file cache version was bumped.
 
 ### Max-800.2-20261129-fix3
 
