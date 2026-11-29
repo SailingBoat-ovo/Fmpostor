@@ -23,7 +23,7 @@ namespace Fmpostor.Server.WebAdmin;
 public class UpdateService
 {
     private const string Repo = "SailingBoat-ovo/Fmpostor";
-    private const string CurrentVersion = "Max-800.2-20261127";
+    private const string CurrentVersion = "Max-800.2-fix1-20261129";
 
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<UpdateService> _logger;
@@ -48,16 +48,29 @@ public class UpdateService
     /// <summary>True only when the latest tag is strictly NEWER than the running tag
     /// ("Max-800.0" &gt; "Turbo-700.0": any letter prefix, compared by number). Prevents an old release from luring a newer
     /// server into a downgrade just because the tags differ.</summary>
+    /// <remarks>
+    ///     修复版带 "-fixN" 后缀: Max-800.2 &lt; Max-800.2-fix1 &lt; Max-800.2-fix2 &lt; Max-800.3。
+    /// </remarks>
     private static bool IsNewerTag(string latest, string current)
     {
         if (string.Equals(latest, current, StringComparison.OrdinalIgnoreCase)) return false;
-        var m1 = Regex.Match(latest ?? "", @"^[A-Za-z]+-(\d+)(?:\.(\d+))?$", RegexOptions.IgnoreCase);
-        var m2 = Regex.Match(current ?? "", @"^[A-Za-z]+-(\d+)(?:\.(\d+))?$", RegexOptions.IgnoreCase);
-        if (!m1.Success || !m2.Success)
+        var a = TagNumber(latest);
+        var b = TagNumber(current);
+        if (a < 0 || b < 0)
             return true; // non-numeric tags: fall back to "tag differs"
-        long a = long.Parse(m1.Groups[1].Value) * 1000 + (m1.Groups[2].Success ? long.Parse(m1.Groups[2].Value) : 0);
-        long b = long.Parse(m2.Groups[1].Value) * 1000 + (m2.Groups[2].Success ? long.Parse(m2.Groups[2].Value) : 0);
         return a > b;
+    }
+
+    /// <summary>"Max-800.2-fix1" → 800 002 001; 认不出的格式返回 -1。</summary>
+    private static long TagNumber(string? tag)
+    {
+        var m = Regex.Match(tag ?? "", @"^[A-Za-z]+-(\d+)(?:\.(\d+))?(?:-fix(\d+))?$", RegexOptions.IgnoreCase);
+        if (!m.Success)
+            return -1;
+        long major = long.Parse(m.Groups[1].Value);
+        long minor = m.Groups[2].Success ? long.Parse(m.Groups[2].Value) : 0;
+        long fix = m.Groups[3].Success ? long.Parse(m.Groups[3].Value) : 0;
+        return (major * 1000 + minor) * 1000 + fix;
     }
 
     public async Task<object> CheckAsync()

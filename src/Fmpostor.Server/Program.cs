@@ -408,7 +408,7 @@ namespace Fmpostor.Server
         }
 
         /// <summary>Current build version shown in the startup panel and the web panel.</summary>
-        private const string DisplayVersion = "Max-800.2-20261127";
+        private const string DisplayVersion = "Max-800.2-fix1-20261129";
 
         /// <summary>
         ///     Prints the startup panel.

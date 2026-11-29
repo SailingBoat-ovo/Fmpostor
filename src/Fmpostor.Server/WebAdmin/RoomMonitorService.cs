@@ -96,6 +96,10 @@ public class RoomMonitorService : IEventListener, IDisposable
     private readonly AdminStatsService _adminStats;
     private readonly string _filePath;
     private readonly string _subsFile;
+
+    /// <summary>本服务端面板的路径前缀(如 /webadmin)和 HTTP 端口, 用来认出"AstrBot 地址填成了本服务端"。</summary>
+    private readonly string _panelPrefix;
+    private readonly int _httpPort;
     private readonly object _subsLock = new();
     private Dictionary<string, List<RoomSubscription>> _subs = new();
     private readonly object _lock = new();
@@ -115,9 +119,12 @@ public class RoomMonitorService : IEventListener, IDisposable
         IEventManager eventManager,
         IGameManager gameManager,
         IHttpClientFactory httpClientFactory,
-        AdminStatsService adminStats)
+        AdminStatsService adminStats,
+        IOptions<Fmpostor.Api.Config.HttpServerConfig> httpConfig)
     {
         _logger = logger;
+        _panelPrefix = "/" + (config.Value.PathPrefix ?? "").Trim('/');
+        _httpPort = httpConfig.Value.ListenPort;
         _eventManager = eventManager;
         _gameManager = gameManager;
         _httpClientFactory = httpClientFactory;
@@ -333,7 +340,7 @@ public class RoomMonitorService : IEventListener, IDisposable
 
             if (astrBotUrl != null)
             {
-                _store.Settings.AstrBotUrl = astrBotUrl.Trim().TrimEnd('/');
+                _store.Settings.AstrBotUrl = NormalizeAstrBotUrl(astrBotUrl);
             }
 
             if (astrBotApiKey != null)
@@ -380,12 +387,42 @@ public class RoomMonitorService : IEventListener, IDisposable
 
     // ========== AstrBot bridge (群命令) ==========
 
+    /// <summary>查看本群会话 ID(UMO)的命令。QQ 官方机器人在群里不一定回 AstrBot 自带的 /sid, 所以由本服务端自己回。</summary>
+    internal static readonly string[] SessionIdCommands = { "#会话ID", "#会话id", "#sid" };
+
+    /// <summary>最近通过桥接收到过命令的会话(只在内存里, 给面板"一键添加"用)。</summary>
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, string Sender)> _seenSessions = new();
+
+    private void NoteSession(string session, string senderName)
+    {
+        if (string.IsNullOrWhiteSpace(session))
+        {
+            return;
+        }
+
+        _seenSessions[session.Trim()] = (DateTime.UtcNow, senderName ?? "");
+        if (_seenSessions.Count > 50)
+        {
+            foreach (var old in _seenSessions.OrderBy(kv => kv.Value.At).Take(_seenSessions.Count - 50).ToList())
+            {
+                _seenSessions.TryRemove(old.Key, out _);
+            }
+        }
+    }
+
+    /// <summary>最近收到过命令的会话, 新的在前。</summary>
+    public List<object> SeenSessions() => _seenSessions
+        .OrderByDescending(kv => kv.Value.At)
+        .Select(kv => (object)new { session = kv.Key, lastSeen = kv.Value.At, sender = kv.Value.Sender })
+        .ToList();
+
     /// <summary>Commands the AstrBot plugin should forward (it only forwards these).</summary>
     public List<string> BridgeCommands()
     {
         var settings = GetSettings();
         var list = StatusTriggerList(settings);
         list.AddRange(new[] { "#帮助", "#help", "#订阅", "#退订" });
+        list.AddRange(SessionIdCommands);
         return list.Distinct(StringComparer.Ordinal).ToList();
     }
 
@@ -396,12 +433,24 @@ public class RoomMonitorService : IEventListener, IDisposable
     public string? HandleBridgeCommand(string session, string senderId, string senderName, string messageText)
     {
         var settings = GetSettings();
+        messageText = (messageText ?? "").Trim();
+        NoteSession(session, senderName);
+
+        // 查会话 ID 在"未启用"时也回复: 这一步本来就是开启推送之前的配置环节。
+        if (SessionIdCommands.Contains(messageText, StringComparer.Ordinal))
+        {
+            _logger.LogInformation("[RoomMonitor] Session id requested in {Session} ({Sender}).", session, senderName);
+            return string.IsNullOrWhiteSpace(session)
+                ? "❌ 没拿到本群的会话 ID，请确认 AstrBot 插件是最新版本。"
+                : "本群的会话 ID（复制到 Fmpostor 面板「推送会话」里，一行一个）：\n" + session.Trim()
+                    + "\n（面板里也会列出最近发过命令的群，可以直接点「添加」）";
+        }
+
         if (!settings.Enabled)
         {
             return null;
         }
 
-        messageText = (messageText ?? "").Trim();
         if (messageText.Length == 0)
         {
             return null;
@@ -573,6 +622,13 @@ public class RoomMonitorService : IEventListener, IDisposable
             return (false, "会话为空");
         }
 
+        var badUrl = CheckAstrBotUrl(settings.AstrBotUrl);
+        if (badUrl != null)
+        {
+            _logger.LogWarning("[RoomMonitor] {Problem}", badUrl);
+            return (false, badUrl);
+        }
+
         var baseUrl = settings.AstrBotUrl.TrimEnd('/');
         var payload = JsonSerializer.Serialize(new { umo = session.Trim(), message });
 
@@ -600,7 +656,7 @@ public class RoomMonitorService : IEventListener, IDisposable
                 if (!response.IsSuccessStatusCode)
                 {
                     _logger.LogWarning("[RoomMonitor] AstrBot send to {Session} failed [{Status}]: {Body}", session, (int)response.StatusCode, Truncate(body));
-                    return (false, $"HTTP {(int)response.StatusCode}: {Truncate(body)}");
+                    return (false, ExplainAstrBotError((int)response.StatusCode, body, settings.AstrBotApiKey, baseUrl));
                 }
 
                 var (status, msg) = ReadEnvelope(body);
@@ -619,7 +675,145 @@ public class RoomMonitorService : IEventListener, IDisposable
             }
         }
 
-        return (false, "AstrBot 没有消息发送接口（需要 v4.18 或更新版本）");
+        _logger.LogWarning("[RoomMonitor] {Url} has no AstrBot message API (both paths returned 404/405).", baseUrl);
+        return (false, "地址 " + baseUrl + " 上找不到 AstrBot 的消息接口。请确认填的是 AstrBot WebUI 的地址"
+            + "（默认端口 6185，例如 http://127.0.0.1:6185），而且 AstrBot 是 v4.18 或更新的版本。");
+    }
+
+    /// <summary>AstrBot 的 API Key 是 "abk_" + 43 个字符, 共 47 个字符。</summary>
+    internal const int AstrBotKeyLength = 47;
+
+    /// <summary>
+    ///     API Key 明显不完整时返回说明, 否则 null。AstrBot 的 Key 列表里只显示前 12 位,
+    ///     完整的 Key 只在创建时显示一次, 很容易只复制到前缀。
+    /// </summary>
+    internal static string? CheckAstrBotKey(string? key)
+    {
+        var k = (key ?? "").Trim();
+        if (k.StartsWith("abk_", StringComparison.Ordinal) && k.Length < AstrBotKeyLength)
+        {
+            return "API Key 只有 " + k.Length + " 位，不完整（完整的 AstrBot Key 是 abk_ 开头、共 " + AstrBotKeyLength
+                + " 位）。AstrBot 的 Key 列表里只显示前 12 位，完整的 Key 只在创建时显示一次——请重新创建一个并复制完整内容。";
+        }
+
+        return null;
+    }
+
+    /// <summary>把 AstrBot 的鉴权失败翻译成管理员看得懂的说明。</summary>
+    private static string ExplainAstrBotError(int status, string body, string? key, string baseUrl)
+    {
+        var (_, msg) = ReadEnvelope(body);
+        var raw = $"HTTP {status}: {Truncate(body)}";
+
+        if (status == 401 && msg.Contains("Missing", StringComparison.OrdinalIgnoreCase))
+        {
+            return "AstrBot 没收到 API Key，请在面板里填写。（" + raw + "）";
+        }
+
+        // 127.0.0.1 / localhost 指的是服务端所在的这台机器。AstrBot 装在别的机器上时,
+        // 这里连到的是本机上别的(旧的)AstrBot, 拿那边的 Key 来当然对不上。
+        var loopback = Uri.TryCreate(baseUrl, UriKind.Absolute, out var bu) && bu.IsLoopback;
+        var hostHint = loopback
+            ? "注意：地址 " + baseUrl + " 指的是服务端所在的这台机器本身。如果 AstrBot 装在另一台机器上，要填那台机器的 IP 或域名（如 http://AstrBot机器IP:6185），并放行它的 6185 端口；现在连到的是服务端这台机器上的另一个 AstrBot。"
+            : "";
+
+        if (status == 401)
+        {
+            var shape = CheckAstrBotKey(key);
+            return "AstrBot 不认这个 API Key：" + (shape ?? "Key 填错了、不完整，或者已在 AstrBot 里被删除 / 过期。")
+                + "请到 AstrBot WebUI 新建一个 API Key（勾选消息发送 im 权限），把创建时弹出的完整 Key 复制过来，"
+                + "在面板里先清空 API Key 输入框再粘贴、保存。" + hostHint + "（" + raw + "）";
+        }
+
+        const string SidHint = "最省事的办法：在要推送的群里 @机器人 发送 #会话ID，把机器人回复的会话 ID 整段复制到「推送会话」里（一行一个），或在面板「推送会话」下方直接点「添加」。";
+
+        if (status == 400 && msg.StartsWith("Invalid umo", StringComparison.OrdinalIgnoreCase))
+        {
+            return "推送会话格式不对：要填 AstrBot 的会话 ID（UMO），格式是「机器人ID:GroupMessage:群ID」三段，不能只填群号。" + SidHint + "（" + raw + "）";
+        }
+
+        if (status == 400 && msg.StartsWith("Bot not found", StringComparison.OrdinalIgnoreCase))
+        {
+            return "AstrBot 里没有这个机器人：会话 ID 的第一段要和 AstrBot「机器人」页面里那个机器人的 ID 一模一样（不一定是 qq_official），而且机器人要处于运行状态。"
+                + "另外 QQ 官方机器人的群 ID 不是 QQ 群号，而是一串字母数字。" + SidHint + "（" + raw + "）";
+        }
+
+        if (status == 403)
+        {
+            return "这个 API Key 没有发消息的权限。请在 AstrBot 里给它勾选 im（消息发送）权限，或新建一个带该权限的 Key。（" + raw + "）";
+        }
+
+        return raw;
+    }
+
+    /// <summary>推送会话里格式明显不对(不是三段 UMO)的条目, 没有则 null。</summary>
+    internal static string? CheckSessions(IEnumerable<string>? sessions)
+    {
+        var bad = (sessions ?? Enumerable.Empty<string>())
+            .Where(s => !string.IsNullOrWhiteSpace(s) && s.Trim().Split(':').Length < 3)
+            .Select(s => s.Trim())
+            .ToList();
+        if (bad.Count == 0)
+        {
+            return null;
+        }
+
+        return "推送会话 " + string.Join("、", bad) + " 不是 AstrBot 的会话 ID（应为「机器人ID:GroupMessage:群ID」三段，不能只填群号）。"
+            + "在要推送的群里 @机器人 发送 #会话ID，把回复的会话 ID 整段复制过来（面板「推送会话」下方也会列出发过命令的群）。";
+    }
+
+    /// <summary>
+    ///     去掉误粘贴进来的接口路径(…/api/v1/im/messages 等), 只留 AstrBot 的根地址。
+    /// </summary>
+    internal static string NormalizeAstrBotUrl(string url)
+    {
+        var u = (url ?? "").Trim().TrimEnd('/');
+        foreach (var tail in new[] { "/api/v1/im/messages", "/api/v1/im/message", "/api/v1" })
+        {
+            if (u.EndsWith(tail, StringComparison.OrdinalIgnoreCase))
+            {
+                u = u[..^tail.Length].TrimEnd('/');
+                break;
+            }
+        }
+
+        return u;
+    }
+
+    /// <summary>
+    ///     检查 AstrBot 地址有没有明显填错; 没问题返回 null, 否则返回给管理员看的说明。
+    /// </summary>
+    /// <remarks>
+    ///     最常见的错误是把 AstrBot 插件里的 server_url(本服务端面板地址, 如 http://127.0.0.1:22023/webadmin)
+    ///     填到了这里 —— 那样服务端是在给自己发请求, 只会得到 404。
+    /// </remarks>
+    internal string? CheckAstrBotUrl(string? url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return null;
+        }
+
+        if (!Uri.TryCreate(url.Trim(), UriKind.Absolute, out var uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return "AstrBot 地址格式不对，应类似 http://127.0.0.1:6185（要带 http:// 或 https://）。";
+        }
+
+        var path = uri.AbsolutePath.TrimEnd('/');
+        var isPanelPath = _panelPrefix.Length > 1
+            && (path.Equals(_panelPrefix, StringComparison.OrdinalIgnoreCase)
+                || path.StartsWith(_panelPrefix + "/", StringComparison.OrdinalIgnoreCase));
+        var host = uri.Host.Trim('[', ']');
+        var isLocalHost = uri.IsLoopback || host == "0.0.0.0" || host == "::";
+        var isOwnPort = isLocalHost && uri.Port == _httpPort;
+
+        if (isPanelPath || isOwnPort)
+        {
+            return "AstrBot 地址填成了本服务端（Fmpostor）的地址 " + url.Trim() + "。这里要填 AstrBot WebUI 的地址"
+                + "（默认端口 6185，例如 http://127.0.0.1:6185）；带 " + _panelPrefix + " 的本服务端地址是填在 AstrBot 插件的 server_url 里的。";
+        }
+
+        return null;
     }
 
     private static (string? Status, string Message) ReadEnvelope(string body)
@@ -740,6 +934,7 @@ public class RoomMonitorService : IEventListener, IDisposable
         "#订阅 <房间号> - 订阅房间，游戏结束后在本群提醒您\n" +
         "#退订 <房间号> - 取消订阅\n" +
         "#帮助 - 显示本帮助\n" +
+        "#会话ID - 查看本群的会话 ID（服主配置推送用）\n" +
         "（房主可在游戏内 /m 推送房间报告，/m <内容> 附一次性备注）";
 
     private void LoadSubs()

@@ -976,17 +976,18 @@
             <div class="card-head"><h3>📡 QQ 群房间广播（AstrBot）</h3></div>
             <div class="card-body">
               <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;line-height:1.7;">通过 <b>AstrBot</b> 收发 QQ 消息（AstrBot 可直接接入 QQ 官方机器人）。<br>
-                ① 发送：在 AstrBot 面板「设置 → OpenAPI」创建 API Key（勾选 <code>im</code> 权限），填到下方；推送会话填 AstrBot 的会话 ID（UMO，如 <code>qq_official:GroupMessage:xxxx</code>，可在群里发 <code>/sid</code> 获取）。<br>
+                ① 发送：在 AstrBot 面板「设置 → OpenAPI」创建 API Key（勾选 <code>im</code> 权限），填到下方；推送会话填 AstrBot 的会话 ID（UMO）：在要推送的群里 @机器人 发 <code>#会话ID</code>（需要先装好 AstrBot 插件），把回复的整段复制过来，或者直接在下方「最近发过命令的群」里点「添加」。格式是 <code>机器人ID:GroupMessage:群ID</code>——第一段是你在 AstrBot 里给机器人起的 ID，QQ 官方机器人的群 ID 也不是 QQ 群号，所以不要手写。<br>
                 ② 接收群命令：在 AstrBot 安装 <code>astrbot_plugin_fmpostor</code> 插件，填入本服务端地址和下方的桥接口令。<br>
                 QQ 官方机器人在群里主动发言（/m 推送、定时公告、订阅提醒）需要群主在群设置里打开「机器人主动在群聊内发言」；群命令的回复不受此限制。</div>
               <div class="form-row">
                 <div class="form-group"><label>启用</label><select id="monitorEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>AstrBot 地址</label><input type="text" id="monitorAstrUrl" placeholder="如 http://127.0.0.1:6185" style="font-family:var(--mono);"></div>
-                <div class="form-group"><label>AstrBot API Key</label><input type="text" id="monitorAstrKey" placeholder="abk_…（需要 im 权限）" style="font-family:var(--mono);"></div>
+                <div class="form-group"><label>AstrBot 地址</label><input type="text" id="monitorAstrUrl" placeholder="如 http://127.0.0.1:6185" style="font-family:var(--mono);"><small style="opacity:.75;" data-i18n="填 AstrBot WebUI 的地址（默认端口 6185），不是本服务端的 …/webadmin 地址">填 AstrBot WebUI 的地址（默认端口 6185），不是本服务端的 …/webadmin 地址</small></div>
+                <div class="form-group"><label>AstrBot API Key</label><input type="text" id="monitorAstrKey" onfocus="this.select()" placeholder="abk_…（需要 im 权限）" style="font-family:var(--mono);"></div>
               </div>
               <div class="form-group">
                 <label>推送会话（一行一个 UMO；/m 房间报告、定时公告发到这些会话）</label>
-                <textarea id="monitorSessions" rows="3" placeholder="qq_official:GroupMessage:XXXXXXXX" style="font-family:var(--mono);"></textarea>
+                <textarea id="monitorSessions" rows="3" placeholder="在群里 @机器人 发 #会话ID，把回复的会话 ID 整段粘贴到这里（一行一个）" style="font-family:var(--mono);"></textarea>
+                <div id="monitorSeenSessions" style="margin-top:6px;font-size:12px;"></div>
               </div>
               <div class="form-row">
                 <div class="form-group"><label>桥接口令（填到 AstrBot 插件配置里）</label>

@@ -6,6 +6,23 @@
 
 ## 中文
 
+### Max-800.2-fix1-20261129
+
+上一版本：Max-800.2-20261127。可在面板「自动更新」一键升级。
+
+#### 📢 QQ 群房间广播（AstrBot）
+
+- 🆔 新增群命令 `#会话ID`（也可以发 `#sid`）：在群里 @机器人 发送，机器人回复本群完整的会话 ID（UMO），复制到面板「推送会话」即可。QQ 官方机器人的群里 AstrBot 自带的 `/sid` 不一定有回复，现在不用再依赖它。广播未启用时也能用，方便先配置再开启。AstrBot 插件不用更新，新命令会自动下发。
+- ➕ 面板「推送会话」下方列出最近发过命令的群，点「添加」直接加入列表。
+- 🧭 AstrBot 地址填错时直接说明原因：填成本服务端地址（带 `/webadmin`，或本机 + 本服务端端口）、没写 `http://`，保存和发送时都会提示，不再向自己发请求；误粘贴的接口路径（`…/api/v1/im/messages`）自动去掉。
+- 🔑 API Key：位数不够（只复制到 AstrBot 列表里显示的前 12 位）时提醒；输入框里打码内容（`****`）和新 Key 混在一起时不再悄悄沿用旧 Key，而是提示重新粘贴；点击输入框自动全选。
+- 💬 AstrBot 的报错翻译成看得懂的说明：Key 无效（401，含"地址指向本机而 AstrBot 在别的机器上"的提醒）、缺少 im 权限（403）、会话 ID 格式不对或只填了群号、会话 ID 的机器人 ID 对不上（第一段要和 AstrBot 里机器人的 ID 一致，QQ 官方机器人的群 ID 也不是群号）。保存时只填了群号的会话会直接提示。
+- 📝 面板与 AstrBot 插件 README 里的会话 ID 示例改正：不再给出容易照抄的 `qq_official:GroupMessage:xxxx`。
+
+#### 🔄 自动更新
+
+- 版本比较认识 `-fixN` 修复版后缀（Max-800.2 < Max-800.2-fix1 < Max-800.3）。
+
 ### Max-800.2-20261127
 
 上一版本：Max-800.1-20261122。可在面板「自动更新」一键升级。
@@ -214,6 +231,23 @@
 ---
 
 ## English
+
+### Max-800.2-fix1-20261129
+
+Previous version: Max-800.2-20261127. Upgrade in one click from the panel's auto-update page.
+
+#### 📢 QQ group room broadcasts (AstrBot)
+
+- 🆔 New group command `#会话ID` (or `#sid`): @ the bot in a group and it replies with that group's full session ID (UMO) to paste into the panel's target sessions. AstrBot's built-in `/sid` may not answer in QQ official bot groups, so it is no longer needed. Works while broadcasts are still disabled, so you can configure first. The AstrBot plugin needs no update; the new command is delivered automatically.
+- ➕ The panel lists groups that recently sent a command under the target sessions box, each with an Add button.
+- 🧭 A wrong AstrBot address is explained right away: pointing it at this server (a `/webadmin` path, or localhost plus this server's port) or leaving out `http://` is reported on save and on send, and no request is sent to the server itself; an accidentally pasted API path (`…/api/v1/im/messages`) is stripped.
+- 🔑 API key: a key that is too short (only the 12-character prefix AstrBot shows in its list) is flagged; a masked value (`****`) mixed with a new key no longer silently keeps the old key but asks you to paste again; clicking the field selects it.
+- 💬 AstrBot errors are translated: invalid key (401, with a hint when the address points at this machine but AstrBot runs elsewhere), missing im scope (403), a malformed session ID or a bare group number, and an unknown bot ID (the first part must match the bot's ID in AstrBot, and a QQ official bot's group ID is not the group number). Saving a bare group number is flagged.
+- 📝 Corrected the session ID example in the panel and in the AstrBot plugin README: no more copy-ready `qq_official:GroupMessage:xxxx`.
+
+#### 🔄 Auto-update
+
+- Version comparison understands the `-fixN` suffix (Max-800.2 < Max-800.2-fix1 < Max-800.3).
 
 ### Max-800.2-20261127
 

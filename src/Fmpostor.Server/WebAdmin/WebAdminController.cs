@@ -44,7 +44,7 @@ public class WebAdminController : ControllerBase
     private readonly UpdateService _update;
     private readonly ILogger<WebAdminController> _logger;
 
-    private static readonly string PluginVersion = "Max-800.2-20261127";
+    private static readonly string PluginVersion = "Max-800.2-fix1-20261129";
 
     public WebAdminController(
         GameTrackerService tracker,
@@ -2436,6 +2436,8 @@ public class WebAdminController : ControllerBase
             // Turbo-650: 状态命令（默认 #在线状态，可配置多个；未配置返回生效默认）
             statusTriggers = RoomMonitorService.StatusTriggerList(s),
             defaultStatusTriggers = RoomMonitorService.DefaultStatusTriggers,
+            // 最近通过插件发过命令的群(会话 ID), 面板上可以一键加入推送会话。
+            seenSessions = _roomMonitor.SeenSessions(),
         });
     }
 
@@ -2466,14 +2468,27 @@ public class WebAdminController : ControllerBase
 
             // The panel echoes the masked token back when unchanged — a masked value
             // must never overwrite the real secret; treat it as "not modified".
+            // 但如果输入框里打码内容和新粘贴的内容混在一起, 就既不是原 Key 也不是新 Key:
+            // 以前会被悄悄当成"没改"而继续用旧 Key, 现在直接告诉管理员。
             if (token != null && token.Contains("****", StringComparison.Ordinal))
             {
+                if (token.Trim() != MaskSecret(_roomMonitor.GetSettings().AstrBotApiKey ?? ""))
+                {
+                    return Ok(new { success = false, message = "API Key 输入框里还留着打码的内容（****），新 Key 没有保存。请先清空输入框，再粘贴完整的 Key 后保存。" });
+                }
+
                 token = null;
             }
 
             _roomMonitor.UpdateSettings(enabled, url, token, sessions, name, reportTpl, statusTpl, statusTriggers);
             _logService.AddLog("monitor_settings", "Updated room monitor settings", GetClientIp());
-            return Ok(new { success = true, message = "Monitor settings saved." });
+
+            // 设置照样保存, 但地址明显填错时把原因带回面板提醒管理员。
+            var saved = _roomMonitor.GetSettings();
+            var warning = _roomMonitor.CheckAstrBotUrl(saved.AstrBotUrl)
+                ?? RoomMonitorService.CheckAstrBotKey(saved.AstrBotApiKey)
+                ?? RoomMonitorService.CheckSessions(saved.TargetSessions);
+            return Ok(new { success = true, message = warning ?? "Monitor settings saved.", warning });
         }
         catch (Exception ex)
         {

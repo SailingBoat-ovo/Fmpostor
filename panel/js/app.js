@@ -1,6 +1,6 @@
 /* ============================================
    帆船 Impostor Server 管理面板 - App
-   Version: Max-800.2-20261127
+   Version: Max-800.2-fix1-20261129
    安全加固：esc() 属性安全化、Agent 操作确认与消毒、
    默认 HTTPS、密码强度、XSS 字段转义补全
    ============================================ */
@@ -1305,6 +1305,7 @@ async function loadMonitorSettings() {
   $('monitorAstrUrl').value = d.astrBotUrl || '';
   $('monitorAstrKey').value = d.astrBotApiKey || '';
   $('monitorSessions').value = (d.targetSessions || []).join('\n');
+  renderSeenSessions(d.seenSessions || []);
   $('monitorBridgeToken').value = d.bridgeToken || '';
   $('monitorServerName').value = d.serverName || '';
   // 未自定义模板时，编辑框里直接显示内置默认格式（保存原样即等于默认）
@@ -1316,6 +1317,42 @@ async function loadMonitorSettings() {
   $('monitorRoomReportTemplate').value = d.roomReportTemplate || d.defaultRoomReportTemplate || '';
   $('monitorStatusReplyTemplate').value = d.statusReplyTemplate || d.defaultStatusReplyTemplate || '';
   $('monitorStatusTriggers').value = (d.statusTriggers && d.statusTriggers.length ? d.statusTriggers : (d.defaultStatusTriggers || ['#在线状态'])).join(',');
+}
+
+// 最近通过插件发过命令的群: 一键加入推送会话（加入后仍需点保存）
+function renderSeenSessions(list) {
+  const box = $('monitorSeenSessions');
+  if (!box) return;
+  box.textContent = '';
+  const title = document.createElement('div');
+  title.style.opacity = '.75';
+  title.textContent = list.length
+    ? '最近发过命令的群（点「添加」加入上面的列表，再点保存）：'
+    : '还没有群发过命令。在要推送的群里 @机器人 发 #会话ID，刷新本页后这里会列出来。';
+  box.appendChild(title);
+  for (const it of list) {
+    const row = document.createElement('div');
+    row.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:4px;';
+    const code = document.createElement('code');
+    code.textContent = it.session;
+    code.style.wordBreak = 'break-all';
+    const meta = document.createElement('span');
+    meta.style.opacity = '.6';
+    meta.textContent = (it.sender ? it.sender + ' · ' : '') + new Date(it.lastSeen).toLocaleString();
+    const btn = document.createElement('button');
+    btn.className = 'btn btn-ghost btn-sm';
+    btn.textContent = '添加';
+    btn.onclick = () => {
+      const ta = $('monitorSessions');
+      const cur = ta.value.split(/[\r\n]+/).map(s => s.trim()).filter(Boolean);
+      if (cur.includes(it.session)) { toast('已经在列表里了', 'info'); return; }
+      cur.push(it.session);
+      ta.value = cur.join('\n');
+      toast('已加入，记得点保存', 'success');
+    };
+    row.append(code, meta, btn);
+    box.appendChild(row);
+  }
 }
 
 function resetStatusTriggers() {
@@ -1342,7 +1379,9 @@ async function saveMonitorSettings() {
     roomReportTemplate: $('monitorRoomReportTemplate').value,
     statusReplyTemplate: $('monitorStatusReplyTemplate').value,
   });
-  if (d) toast(d.success ? '广播设置已保存并生效' : d.message, d.success ? 'success' : 'error');
+  if (!d) return;
+  if (d.success && d.warning) { toast('已保存，但设置可能有问题：' + d.warning, 'error'); return; }
+  toast(d.success ? '广播设置已保存并生效' : d.message, d.success ? 'success' : 'error');
 }
 
 async function testMonitorSend() {

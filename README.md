@@ -12,7 +12,7 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-800.2** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-800.2-fix1** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
@@ -142,7 +142,11 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 ### 📝 更新日志
 
-**Max-800.2-20261127**（最新）
+**Max-800.2-fix1-20261129**（最新）
+
+- 📢 QQ 群广播：新增群命令 `#会话ID` 直接查本群会话 ID，面板可一键添加最近发过命令的群；AstrBot 地址 / API Key / 会话 ID 填错时给出明确说明
+
+**Max-800.2-20261127**
 
 - 🐱 启动动画：代码猫把 FANCHUAN 大字左右对拉出来，按 Enter 可跳过
 - 🔍 面板选项搜索：顶栏搜索框可搜所有页面的选项，点结果直接跳到该项（`Ctrl+K`）
@@ -192,7 +196,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-800.2** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-800.2-fix1** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
@@ -305,7 +309,11 @@ Reverse-proxy port 443 to the server's port 22023 with Nginx or Caddy; see the u
 
 ### 📝 Changelog
 
-**Max-800.2-20261127** (latest)
+**Max-800.2-fix1-20261129** (latest)
+
+- 📢 QQ group broadcasts: new `#会话ID` group command shows the group's session ID, the panel adds recently seen groups in one click, and wrong AstrBot addresses, API keys or session IDs are explained clearly
+
+**Max-800.2-20261127**
 
 - 🐱 Startup animation: code cats pull the FANCHUAN banner in from both sides; Enter skips it
 - 🔍 Settings search in the panel: the top-bar search box finds settings on every page and jumps straight to them (`Ctrl+K`)
