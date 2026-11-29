@@ -1,6 +1,6 @@
 /* ============================================
    帆船 Impostor Server 管理面板 - App
-   Version: Max-800.2-fix1-20261129
+   Version: Max-800.2-20261129-fix2
    安全加固：esc() 属性安全化、Agent 操作确认与消毒、
    默认 HTTPS、密码强度、XSS 字段转义补全
    ============================================ */
@@ -1317,6 +1317,48 @@ async function loadMonitorSettings() {
   $('monitorRoomReportTemplate').value = d.roomReportTemplate || d.defaultRoomReportTemplate || '';
   $('monitorStatusReplyTemplate').value = d.statusReplyTemplate || d.defaultStatusReplyTemplate || '';
   $('monitorStatusTriggers').value = (d.statusTriggers && d.statusTriggers.length ? d.statusTriggers : (d.defaultStatusTriggers || ['#在线状态'])).join(',');
+  // 全部群命令与消息排版
+  const cmds = d.commands || {};
+  window._monitorDefaults.commands = d.defaultCommands || {};
+  window._monitorDefaults.templates = d.defaultTemplates || {};
+  $('monitorHelpCommands').value = (cmds.help || []).join(',');
+  $('monitorSubscribeCommands').value = (cmds.subscribe || []).join(',');
+  $('monitorUnsubscribeCommands').value = (cmds.unsubscribe || []).join(',');
+  $('monitorSessionIdCommands').value = (cmds.sessionId || []).join(',');
+  $('monitorMessageFormat').value = d.messageFormat || 'markdown';
+  window._monitorFormat = $('monitorMessageFormat').value;
+}
+
+function splitCommands(v) {
+  return (v || '').split(/[,，、;；]+/).map(s => s.trim()).filter(Boolean);
+}
+
+function resetQqCommands() {
+  const c = (window._monitorDefaults || {}).commands || {};
+  $('monitorStatusTriggers').value = (c.status || ['#在线状态']).join(',');
+  $('monitorHelpCommands').value = (c.help || ['#帮助', '#help']).join(',');
+  $('monitorSubscribeCommands').value = (c.subscribe || ['#订阅']).join(',');
+  $('monitorUnsubscribeCommands').value = (c.unsubscribe || ['#退订']).join(',');
+  $('monitorSessionIdCommands').value = (c.sessionId || ['#会话ID', '#sid']).join(',');
+  toast('已恢复为默认命令，保存后生效', 'info');
+}
+
+// 切换排版时，编辑框里还是旧排版的默认模板就换成新排版的默认模板（自定义过的不动）
+function onMonitorFormatChange() {
+  const t = (window._monitorDefaults || {}).templates || {};
+  const from = t[window._monitorFormat] || {};
+  const to = t[$('monitorMessageFormat').value] || {};
+  const swap = (id, key) => {
+    const cur = $(id).value.replace(/\r\n/g, '\n').trim();
+    if (!cur || cur === (from[key] || '').trim()) $(id).value = to[key] || '';
+  };
+  swap('monitorRoomReportTemplate', 'roomReport');
+  swap('monitorStatusReplyTemplate', 'statusReply');
+  if (window._monitorDefaults) {
+    window._monitorDefaults.defaultRoomReportTemplate = to.roomReport || window._monitorDefaults.defaultRoomReportTemplate;
+    window._monitorDefaults.defaultStatusReplyTemplate = to.statusReply || window._monitorDefaults.defaultStatusReplyTemplate;
+  }
+  window._monitorFormat = $('monitorMessageFormat').value;
 }
 
 // 最近通过插件发过命令的群: 一键加入推送会话（加入后仍需点保存）
@@ -1376,6 +1418,11 @@ async function saveMonitorSettings() {
     targetSessions: sessions,
     serverName: $('monitorServerName').value.trim(),
     statusTriggers: triggers,
+    helpCommands: splitCommands($('monitorHelpCommands').value),
+    subscribeCommands: splitCommands($('monitorSubscribeCommands').value),
+    unsubscribeCommands: splitCommands($('monitorUnsubscribeCommands').value),
+    sessionIdCommands: splitCommands($('monitorSessionIdCommands').value),
+    messageFormat: $('monitorMessageFormat').value,
     roomReportTemplate: $('monitorRoomReportTemplate').value,
     statusReplyTemplate: $('monitorStatusReplyTemplate').value,
   });
@@ -2760,7 +2807,7 @@ const AGENT_TOOLS = {
   update_monitor_settings: {
     desc: '更新 QQ 群房间广播（AstrBot）设置 params:{enabled?, astrBotUrl?, astrBotApiKey?, targetSessions?:[] (AstrBot 会话 UMO), serverName?, statusTriggers?:[] (状态命令,默认["#在线状态"]), roomReportTemplate?, statusReplyTemplate?}（模板占位符 {server}/{count}/{rooms}/{time}）',
     run: async (p) => {
-      const body = pick(p, ['enabled', 'astrBotUrl', 'astrBotApiKey', 'targetSessions', 'serverName', 'statusTriggers', 'roomReportTemplate', 'statusReplyTemplate']);
+      const body = pick(p, ['enabled', 'astrBotUrl', 'astrBotApiKey', 'targetSessions', 'serverName', 'statusTriggers', 'helpCommands', 'subscribeCommands', 'unsubscribeCommands', 'sessionIdCommands', 'messageFormat', 'roomReportTemplate', 'statusReplyTemplate']);
       if (Array.isArray(body.targetSessions)) {
         body.targetSessions = body.targetSessions.map(s => String(s).trim()).filter(Boolean);
       }

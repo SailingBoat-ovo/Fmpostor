@@ -6,6 +6,29 @@
 
 ## 中文
 
+### Max-800.2-20261129-fix2
+
+上一版本：Max-800.2-fix1-20261129。可在面板「自动更新」一键升级。
+
+#### 💬 QQ 群命令全部可自定义
+
+- 状态、帮助、订阅、退订、会话 ID 五组命令都能在面板「QQ 群房间广播」里改，每组可以填多个（逗号分隔），比如把帮助改成 `菜单`、订阅改成 `订阅`。英文不区分大小写；订阅 / 退订后面跟房间号，可以不加空格。
+- 保存时检查冲突：同一条命令出现在两组里，或某条命令以订阅 / 退订命令开头（会被误当成订阅），都会直接提示，不会存进去。
+- 帮助里显示的命令、各条回复里提示的命令都跟着自定义走。AstrBot 插件不用更新，改完最多 60 秒自动生效。
+
+#### 🎨 QQ 消息全部重新排版
+
+- AstrBot 给 QQ 官方机器人发消息默认按 QQ 原生 Markdown 渲染，以前帮助里每行开头的 `#` 被当成大标题、`#` 本身也看不见。现在所有发到 QQ 的消息都按 Markdown 重新设计：小标题 + 列表 + 引用，命令加粗，段落之间空行。
+- 帮助：一行一个命令，带别名（如 **#帮助** / **#help**），最后用引用写游戏内 `/m` 的用法。
+- 房间报告 / 在线房间：标题下先一句概况（共几个房间 · 更新时间），每个房间一行：房间号、人数、状态（🟢 等待中 / 🎮 游戏中）、公开 / 私密、房主、备注。
+- 订阅、退订、房间号写错、订阅提醒、会话 ID、测试消息的回复也都统一了格式；重复订阅会说明「已经订阅过」。
+- 玩家名、服务器名、备注里的 `*` `_` `~` 等符号自动换成全角，不会把消息排乱。
+- 新增「QQ 消息排版」选项：Markdown（QQ 官方机器人，默认）/ 纯文本（不渲染 Markdown 的平台），两种排版都有专门的默认格式。消息模板新增占位符 `{summary}`；以前没改过模板的会自动用上新格式，改过的保持不变。
+
+#### 🔄 自动更新
+
+- 版本比较认识中间带构建日期的修复版标签（如 `Max-800.2-20261129-fix2`）。
+
 ### Max-800.2-fix1-20261129
 
 上一版本：Max-800.2-20261127。可在面板「自动更新」一键升级。
@@ -231,6 +254,29 @@
 ---
 
 ## English
+
+### Max-800.2-20261129-fix2
+
+Previous version: Max-800.2-fix1-20261129. Upgrade in one click from the panel's auto-update page.
+
+#### 💬 Every QQ group command is customisable
+
+- The status, help, subscribe, unsubscribe and session ID commands can all be changed under the panel's QQ group broadcast settings, several per group (comma-separated), e.g. help as `菜单` or subscribe as `订阅`. Latin letters are case-insensitive; subscribe and unsubscribe take a room code, with or without a space.
+- Conflicts are caught on save: the same command in two groups, or a command starting with a subscribe / unsubscribe command (which would be read as a subscription), is rejected with an explanation.
+- The help text and every hint in the replies follow the custom commands. The AstrBot plugin needs no update; changes take effect within 60 seconds.
+
+#### 🎨 Every QQ message redesigned
+
+- AstrBot sends messages to the official QQ bot as QQ-native Markdown, so the `#` at the start of each help line used to become a large heading and the `#` itself disappeared. All QQ messages are now designed for Markdown: a small heading, lists and a quote, bold commands, blank lines between paragraphs.
+- Help: one command per line with aliases (e.g. **#帮助** / **#help**), and the in-game `/m` usage as a quote at the end.
+- Room report / online rooms: a one-line summary under the heading (room count · updated at), then one line per room: code, players, state (🟢 waiting / 🎮 in game), public / private, host and note.
+- Subscribe, unsubscribe, invalid room codes, game-end reminders, session ID and the test message share the same style; subscribing twice now says you are already subscribed.
+- `*` `_` `~` and similar characters in player names, the server name and notes are turned into full-width forms so they cannot break the layout.
+- New "QQ message layout" option: Markdown (official QQ bot, default) or plain text (platforms that do not render Markdown), each with its own default layout. Templates gain a `{summary}` placeholder; templates you never edited switch to the new layout automatically, edited ones are kept.
+
+#### 🔄 Auto-update
+
+- Version comparison understands fix tags with a build date in the middle (e.g. `Max-800.2-20261129-fix2`).
 
 ### Max-800.2-fix1-20261129
 

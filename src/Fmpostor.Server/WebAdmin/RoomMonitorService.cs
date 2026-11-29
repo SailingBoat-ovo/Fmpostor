@@ -49,6 +49,20 @@ public class RoomMonitorSettings
 
     // 群内激活房间汇报的状态命令（默认 #在线状态，可配置多个，空 = 默认）
     public List<string> StatusTriggers { get; set; } = new();
+
+    // 其余群命令同样可自定义（每组可配置多个，空 = 内置默认）
+    public List<string> HelpCommands { get; set; } = new();
+
+    public List<string> SubscribeCommands { get; set; } = new();
+
+    public List<string> UnsubscribeCommands { get; set; } = new();
+
+    public List<string> SessionIdCommands { get; set; } = new();
+
+    /// <summary>
+    ///     QQ 消息排版: "markdown"(默认, QQ 官方机器人会渲染 Markdown) 或 "plain"(不渲染 Markdown 的平台)。
+    /// </summary>
+    public string MessageFormat { get; set; } = QqMessages.FormatMarkdown;
 }
 
 public class RoomMonitorStore
@@ -246,6 +260,11 @@ public class RoomMonitorService : IEventListener, IDisposable
                 RoomReportTemplate = _store.Settings.RoomReportTemplate ?? "",
                 StatusReplyTemplate = _store.Settings.StatusReplyTemplate ?? "",
                 StatusTriggers = _store.Settings.StatusTriggers?.ToList() ?? new List<string>(),
+                HelpCommands = _store.Settings.HelpCommands?.ToList() ?? new List<string>(),
+                SubscribeCommands = _store.Settings.SubscribeCommands?.ToList() ?? new List<string>(),
+                UnsubscribeCommands = _store.Settings.UnsubscribeCommands?.ToList() ?? new List<string>(),
+                SessionIdCommands = _store.Settings.SessionIdCommands?.ToList() ?? new List<string>(),
+                MessageFormat = QqMessages.NormalizeFormat(_store.Settings.MessageFormat),
             };
         }
     }
@@ -296,7 +315,32 @@ public class RoomMonitorService : IEventListener, IDisposable
     }
 
     /// <summary>状态命令的内置默认（面板"恢复默认"与未配置时的回退值）。</summary>
-    public static readonly List<string> DefaultStatusTriggers = new() { "#在线状态" };
+    public static readonly List<string> DefaultStatusTriggers = QqMessages.DefaultStatusCommands;
+
+    /// <summary>当前生效的全部群命令(各组未配置时为内置默认)。</summary>
+    public static QqCommandSet CommandSet(RoomMonitorSettings s) => new()
+    {
+        Status = QqMessages.Effective(s.StatusTriggers, QqMessages.DefaultStatusCommands),
+        Help = QqMessages.Effective(s.HelpCommands, QqMessages.DefaultHelpCommands),
+        Subscribe = QqMessages.Effective(s.SubscribeCommands, QqMessages.DefaultSubscribeCommands),
+        Unsubscribe = QqMessages.Effective(s.UnsubscribeCommands, QqMessages.DefaultUnsubscribeCommands),
+        SessionId = QqMessages.Effective(s.SessionIdCommands, QqMessages.DefaultSessionIdCommands),
+    };
+
+    /// <summary>保存前检查提交的命令(未提交的组按当前设置算); 有冲突返回说明。</summary>
+    public string? ValidateCommands(List<string>? status, List<string>? help, List<string>? subscribe, List<string>? unsubscribe, List<string>? sessionId)
+    {
+        var cur = GetSettings();
+        var set = new QqCommandSet
+        {
+            Status = QqMessages.Effective(status ?? cur.StatusTriggers, QqMessages.DefaultStatusCommands),
+            Help = QqMessages.Effective(help ?? cur.HelpCommands, QqMessages.DefaultHelpCommands),
+            Subscribe = QqMessages.Effective(subscribe ?? cur.SubscribeCommands, QqMessages.DefaultSubscribeCommands),
+            Unsubscribe = QqMessages.Effective(unsubscribe ?? cur.UnsubscribeCommands, QqMessages.DefaultUnsubscribeCommands),
+            SessionId = QqMessages.Effective(sessionId ?? cur.SessionIdCommands, QqMessages.DefaultSessionIdCommands),
+        };
+        return QqMessages.Validate(set);
+    }
 
     /// <summary>归一化状态命令：去空白、去重、去掉空项，最多 10 条。</summary>
     internal static List<string> NormalizeTriggers(IEnumerable<string>? triggers)
@@ -328,7 +372,9 @@ public class RoomMonitorService : IEventListener, IDisposable
     }
 
     public void UpdateSettings(bool? enabled, string? astrBotUrl, string? astrBotApiKey, List<string>? targetSessions, string? serverName,
-        string? roomReportTemplate = null, string? statusReplyTemplate = null, List<string>? statusTriggers = null)
+        string? roomReportTemplate = null, string? statusReplyTemplate = null, List<string>? statusTriggers = null,
+        List<string>? helpCommands = null, List<string>? subscribeCommands = null, List<string>? unsubscribeCommands = null,
+        List<string>? sessionIdCommands = null, string? messageFormat = null)
     {
         lock (_lock)
         {
@@ -358,24 +404,46 @@ public class RoomMonitorService : IEventListener, IDisposable
                 _store.Settings.ServerName = serverName.Trim();
             }
 
-            // 模板与内置默认一致时存空串：默认格式以后演进时仍自动生效。
+            // 模板与内置默认(任一种排版的)一致时存空串：默认格式以后演进时仍自动生效。
             if (roomReportTemplate != null)
             {
-                _store.Settings.RoomReportTemplate = roomReportTemplate.Trim() == DefaultRoomReportTemplate ? "" : roomReportTemplate;
+                _store.Settings.RoomReportTemplate = QqMessages.IsDefaultTemplate(roomReportTemplate, true) ? "" : roomReportTemplate;
             }
 
             if (statusReplyTemplate != null)
             {
-                _store.Settings.StatusReplyTemplate = statusReplyTemplate.Trim() == DefaultStatusReplyTemplate ? "" : statusReplyTemplate;
+                _store.Settings.StatusReplyTemplate = QqMessages.IsDefaultTemplate(statusReplyTemplate, false) ? "" : statusReplyTemplate;
             }
 
-            // 状态命令：与内置默认完全一致时存空列表（= 未自定义），空提交同样回到默认。
+            // 群命令：与内置默认完全一致时存空列表（= 未自定义），空提交同样回到默认。
             if (statusTriggers != null)
             {
-                var normalized = NormalizeTriggers(statusTriggers);
-                var isDefault = normalized.Count == DefaultStatusTriggers.Count &&
-                                !normalized.Except(DefaultStatusTriggers, StringComparer.Ordinal).Any();
-                _store.Settings.StatusTriggers = isDefault ? new List<string>() : normalized;
+                _store.Settings.StatusTriggers = QqMessages.ForStorage(statusTriggers, QqMessages.DefaultStatusCommands);
+            }
+
+            if (helpCommands != null)
+            {
+                _store.Settings.HelpCommands = QqMessages.ForStorage(helpCommands, QqMessages.DefaultHelpCommands);
+            }
+
+            if (subscribeCommands != null)
+            {
+                _store.Settings.SubscribeCommands = QqMessages.ForStorage(subscribeCommands, QqMessages.DefaultSubscribeCommands);
+            }
+
+            if (unsubscribeCommands != null)
+            {
+                _store.Settings.UnsubscribeCommands = QqMessages.ForStorage(unsubscribeCommands, QqMessages.DefaultUnsubscribeCommands);
+            }
+
+            if (sessionIdCommands != null)
+            {
+                _store.Settings.SessionIdCommands = QqMessages.ForStorage(sessionIdCommands, QqMessages.DefaultSessionIdCommands);
+            }
+
+            if (messageFormat != null)
+            {
+                _store.Settings.MessageFormat = QqMessages.NormalizeFormat(messageFormat);
             }
 
             EnsureBridgeToken();
@@ -386,9 +454,6 @@ public class RoomMonitorService : IEventListener, IDisposable
     }
 
     // ========== AstrBot bridge (群命令) ==========
-
-    /// <summary>查看本群会话 ID(UMO)的命令。QQ 官方机器人在群里不一定回 AstrBot 自带的 /sid, 所以由本服务端自己回。</summary>
-    internal static readonly string[] SessionIdCommands = { "#会话ID", "#会话id", "#sid" };
 
     /// <summary>最近通过桥接收到过命令的会话(只在内存里, 给面板"一键添加"用)。</summary>
     private readonly System.Collections.Concurrent.ConcurrentDictionary<string, (DateTime At, string Sender)> _seenSessions = new();
@@ -416,34 +481,46 @@ public class RoomMonitorService : IEventListener, IDisposable
         .Select(kv => (object)new { session = kv.Key, lastSeen = kv.Value.At, sender = kv.Value.Sender })
         .ToList();
 
-    /// <summary>Commands the AstrBot plugin should forward (it only forwards these).</summary>
+    /// <summary>Commands the AstrBot plugin should forward exactly (it only forwards these).</summary>
     public List<string> BridgeCommands()
     {
-        var settings = GetSettings();
-        var list = StatusTriggerList(settings);
-        list.AddRange(new[] { "#帮助", "#help", "#订阅", "#退订" });
-        list.AddRange(SessionIdCommands);
-        return list.Distinct(StringComparer.Ordinal).ToList();
+        return CommandSet(GetSettings()).All.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>Commands followed by an argument (room code); the plugin forwards any message starting with one.</summary>
+    public List<string> BridgePrefixCommands()
+    {
+        return CommandSet(GetSettings()).PrefixCommands.Distinct(StringComparer.Ordinal).ToList();
     }
 
     /// <summary>
     ///     Handles a chat command forwarded by the AstrBot plugin and returns the reply text,
     ///     or null when the message is not one of our commands.
     /// </summary>
+    /// <remarks>
+    ///     所有命令都可在面板自定义; 匹配不区分英文大小写。整句命令要整条消息相同,
+    ///     订阅 / 退订是前缀命令(后面跟房间号, 可以不加空格)。
+    /// </remarks>
     public string? HandleBridgeCommand(string session, string senderId, string senderName, string messageText)
     {
         var settings = GetSettings();
+        var format = settings.MessageFormat;
+        var cmds = CommandSet(settings);
         messageText = (messageText ?? "").Trim();
         NoteSession(session, senderName);
 
+        if (messageText.Length == 0)
+        {
+            return null;
+        }
+
+        static bool Is(List<string> list, string text) => list.Contains(text, StringComparer.OrdinalIgnoreCase);
+
         // 查会话 ID 在"未启用"时也回复: 这一步本来就是开启推送之前的配置环节。
-        if (SessionIdCommands.Contains(messageText, StringComparer.Ordinal))
+        if (Is(cmds.SessionId, messageText))
         {
             _logger.LogInformation("[RoomMonitor] Session id requested in {Session} ({Sender}).", session, senderName);
-            return string.IsNullOrWhiteSpace(session)
-                ? "❌ 没拿到本群的会话 ID，请确认 AstrBot 插件是最新版本。"
-                : "本群的会话 ID（复制到 Fmpostor 面板「推送会话」里，一行一个）：\n" + session.Trim()
-                    + "\n（面板里也会列出最近发过命令的群，可以直接点「添加」）";
+            return QqMessages.SessionIdReply(format, session);
         }
 
         if (!settings.Enabled)
@@ -451,33 +528,33 @@ public class RoomMonitorService : IEventListener, IDisposable
             return null;
         }
 
-        if (messageText.Length == 0)
+        if (Is(cmds.Help, messageText))
         {
-            return null;
+            return QqMessages.Help(format, settings.ServerName ?? "", cmds);
         }
 
-        if (messageText is "#帮助" or "#help")
-        {
-            return QqHelpText;
-        }
-
-        // 状态命令可配置多个（默认 #在线状态），精确匹配整条消息。
-        var triggers = StatusTriggerList(settings);
-        if (triggers.Contains(messageText, StringComparer.Ordinal))
+        if (Is(cmds.Status, messageText))
         {
             _logger.LogInformation("[RoomMonitor] Status command {Command} from {Session} ({Sender}).", messageText, session, senderName);
             _adminStats.RecordBroadcast("qq", 0, 0, "", senderName, messageText + " @ " + session);
             return BuildStatusReplyMessage(settings, _gameManager.Games);
         }
 
-        if (messageText.StartsWith("#订阅", StringComparison.Ordinal))
+        // 前缀命令按长度从长到短匹配, 避免短前缀抢走长前缀的命令。
+        var prefixes = cmds.Subscribe.Select(p => (Prefix: p, Sub: true))
+            .Concat(cmds.Unsubscribe.Select(p => (Prefix: p, Sub: false)))
+            .OrderByDescending(p => p.Prefix.Length);
+        foreach (var (prefix, sub) in prefixes)
         {
-            return Subscribe(session, senderId, senderName, messageText["#订阅".Length..].Trim());
-        }
+            if (!messageText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
 
-        if (messageText.StartsWith("#退订", StringComparison.Ordinal))
-        {
-            return Unsubscribe(session, senderId, senderName, messageText["#退订".Length..].Trim());
+            var arg = messageText[prefix.Length..].Trim();
+            return sub
+                ? Subscribe(session, senderId, senderName, arg, format, cmds)
+                : Unsubscribe(session, senderId, senderName, arg, format, cmds);
         }
 
         return null;
@@ -485,86 +562,48 @@ public class RoomMonitorService : IEventListener, IDisposable
 
     // ========== QQ 消息模板 ==========
 
-    /// <summary>/m 房间报告的内置默认格式（面板编辑框未修改时显示并使用这一份）。</summary>
-    public const string DefaultRoomReportTemplate = "📡 {server} · 房间报告\n{rooms}";
+    /// <summary>/m 房间报告的内置默认格式（按当前排版）。</summary>
+    public static string DefaultRoomReportTemplateFor(RoomMonitorSettings s) => QqMessages.DefaultRoomReportTemplate(s.MessageFormat);
 
-    /// <summary>#在线状态 回复的内置默认格式。</summary>
-    public const string DefaultStatusReplyTemplate = "📡 {server} · 房间报告\n{rooms}";
+    /// <summary>状态命令回复的内置默认格式（按当前排版）。</summary>
+    public static string DefaultStatusReplyTemplateFor(RoomMonitorSettings s) => QqMessages.DefaultStatusReplyTemplate(s.MessageFormat);
 
-    /// <summary>
-    ///     渲染 QQ 消息模板。占位符：{server} 服务器名、{count} 房间数、
-    ///     {rooms} 房间列表（自动渲染，无房间时为"当前没有活跃房间"）、
-    ///     {time} 服务器本地时间。模板为空时使用内置默认。
-    /// </summary>
-    private static string RenderQqTemplate(string template, string defaultTemplate, RoomMonitorSettings settings, IEnumerable<IGame> games)
+    /// <summary>收集参与报告的房间(房主 /m off 的不报), 顺手取走一次性备注。</summary>
+    private static List<QqMessages.RoomLine> CollectRooms(IEnumerable<IGame> games)
     {
-        var roomList = games.Where(IsBroadcastEnabled).ToList();
-        var body = string.IsNullOrWhiteSpace(template) ? defaultTemplate : template.Replace("\\n", "\n");
-        return body
-            .Replace("{server}", settings.ServerName ?? "")
-            .Replace("{count}", roomList.Count.ToString())
-            .Replace("{rooms}", RenderRoomListBody(roomList))
-            .Replace("{time}", DateTime.Now.ToString("MM-dd HH:mm"));
-    }
-
-    private static string RenderRoomListBody(List<IGame> roomList)
-    {
-        if (roomList.Count == 0)
+        var list = new List<QqMessages.RoomLine>();
+        foreach (var game in games.Where(IsBroadcastEnabled))
         {
-            return "▶ 当前没有活跃房间";
-        }
-
-        var sb = new StringBuilder();
-        sb.Append("▶ 在线房间数: ").Append(roomList.Count).AppendLine();
-        sb.AppendLine("───");
-
-        var index = 1;
-        foreach (var game in roomList)
-        {
-            sb.Append(" ◆ ").Append(game.Code.ToString()).AppendLine();
-            sb.Append("   ").Append(game.PlayerCount).Append('/').Append(game.Options.MaxPlayers)
-                .Append(" 人 · 房主: ").Append(game.Host?.Client?.Name ?? "未知").AppendLine();
-            sb.Append("   ").Append(game.IsPublic ? "🔓 公开" : "🔒 私密")
-                .Append(" · ").Append(FormatGameState(game.GameState)).AppendLine();
+            string? remark = null;
+            if (game.Items.TryGetValue(RoomRemarkKey, out var remarkObj) && remarkObj is string r && r.Length > 0)
+            {
+                remark = r;
+            }
 
             // 一次性备注：/m <内容> 时由房主房间挂上，本次报告渲染后清除
-            if (game.Items.TryGetValue(RoomRemarkKey, out var remarkObj) && remarkObj is string remark && remark.Length > 0)
-            {
-                sb.Append("   📝 ").AppendLine(remark);
-            }
-
             game.Items.Remove(RoomRemarkKey);
-            if (index < roomList.Count)
-            {
-                sb.AppendLine("───");
-            }
-
-            index++;
+            list.Add(new QqMessages.RoomLine(game.Code.ToString(), game.PlayerCount, game.Options.MaxPlayers,
+                game.Host?.Client?.Name ?? "未知", game.IsPublic, game.GameState, remark));
         }
 
-        return sb.ToString().TrimEnd('\r', '\n');
+        return list;
     }
 
     private string BuildRoomStatusMessage(RoomMonitorSettings settings, IEnumerable<IGame> games)
     {
-        return RenderQqTemplate(settings.RoomReportTemplate, DefaultRoomReportTemplate, settings, games);
+        return QqMessages.RenderRooms(settings.MessageFormat, settings.RoomReportTemplate, true, settings.ServerName ?? "", CollectRooms(games));
     }
 
     private string BuildStatusReplyMessage(RoomMonitorSettings settings, IEnumerable<IGame> games)
     {
-        return RenderQqTemplate(settings.StatusReplyTemplate, DefaultStatusReplyTemplate, settings, games);
+        return QqMessages.RenderRooms(settings.MessageFormat, settings.StatusReplyTemplate, false, settings.ServerName ?? "", CollectRooms(games));
     }
 
-    private static string FormatGameState(GameStates state)
+    /// <summary>面板"发送测试消息"用的文字。</summary>
+    public string BuildTestMessage()
     {
-        return state switch
-        {
-            GameStates.NotStarted => "等待中",
-            GameStates.Starting or GameStates.Started => "游戏中",
-            GameStates.Ended => "已结束",
-            GameStates.Destroyed => "已关闭",
-            _ => "未知",
-        };
+        var s = GetSettings();
+        return QqMessages.TestMessage(s.MessageFormat, s.ServerName ?? "");
     }
 
     // ========== 发送 ==========
@@ -928,15 +967,6 @@ public class RoomMonitorService : IEventListener, IDisposable
 
     // ========== 订阅功能 ==========
 
-    public const string QqHelpText =
-        "📖 QQ群命令帮助\n" +
-        "#在线状态 - 查看服务器房间列表\n" +
-        "#订阅 <房间号> - 订阅房间，游戏结束后在本群提醒您\n" +
-        "#退订 <房间号> - 取消订阅\n" +
-        "#帮助 - 显示本帮助\n" +
-        "#会话ID - 查看本群的会话 ID（服主配置推送用）\n" +
-        "（房主可在游戏内 /m 推送房间报告，/m <内容> 附一次性备注）";
-
     private void LoadSubs()
     {
         try
@@ -970,13 +1000,15 @@ public class RoomMonitorService : IEventListener, IDisposable
 
     private static bool IsRoomCode(string roomCode) => System.Text.RegularExpressions.Regex.IsMatch(roomCode, "^[A-Z]{4,10}$");
 
-    private string Subscribe(string session, string senderId, string senderName, string roomCode)
+    private string Subscribe(string session, string senderId, string senderName, string roomCode, string format, QqCommandSet cmds)
     {
         roomCode = roomCode.ToUpperInvariant();
         if (!IsRoomCode(roomCode))
         {
-            return "❌ 房间号格式不正确，应为 4-10 位字母（如 ABCDEF）。用法：#订阅 ABCDEF";
+            return QqMessages.SubscribeBadCode(format, cmds.Subscribe[0]);
         }
+
+        var already = false;
 
         lock (_subsLock)
         {
@@ -991,19 +1023,23 @@ public class RoomMonitorService : IEventListener, IDisposable
                 list.Add(new RoomSubscription { Session = session, SenderId = senderId, SenderName = senderName });
                 SaveSubs();
             }
+            else
+            {
+                already = true;
+            }
         }
 
-        _adminStats.RecordBroadcast("qq", 0, 0, "", senderName, "#订阅 " + roomCode);
+        _adminStats.RecordBroadcast("qq", 0, 0, "", senderName, "订阅 " + roomCode);
         _logger.LogInformation("[RoomMonitor] {Sender} subscribed to {Code} from {Session}.", senderName, roomCode, session);
-        return "✅ 订阅成功！房间 " + roomCode + " 的游戏结束后，BOT 会在这里提醒您。取消订阅请输入 #退订 " + roomCode;
+        return QqMessages.Subscribed(format, roomCode, already, cmds.Unsubscribe[0]);
     }
 
-    private string Unsubscribe(string session, string senderId, string senderName, string roomCode)
+    private string Unsubscribe(string session, string senderId, string senderName, string roomCode, string format, QqCommandSet cmds)
     {
         roomCode = roomCode.ToUpperInvariant();
         if (!IsRoomCode(roomCode))
         {
-            return "❌ 房间号格式不正确。用法：#退订 ABCDEF";
+            return QqMessages.UnsubscribeBadCode(format, cmds.Unsubscribe[0]);
         }
 
         bool removed;
@@ -1022,8 +1058,8 @@ public class RoomMonitorService : IEventListener, IDisposable
             }
         }
 
-        _adminStats.RecordBroadcast("qq", 0, 0, "", senderName, "#退订 " + roomCode);
-        return removed ? "✅ 已退订房间 " + roomCode + "。" : "您没有订阅房间 " + roomCode + "。";
+        _adminStats.RecordBroadcast("qq", 0, 0, "", senderName, "退订 " + roomCode);
+        return QqMessages.Unsubscribed(format, roomCode, removed);
     }
 
     /// <remarks>
@@ -1054,8 +1090,8 @@ public class RoomMonitorService : IEventListener, IDisposable
         var ok = 0;
         foreach (var group in targets.GroupBy(t => t.Session))
         {
-            var names = string.Join("、", group.Select(t => string.IsNullOrWhiteSpace(t.SenderName) ? t.SenderId : t.SenderName).Distinct());
-            var message = "🔔 " + names + "：您订阅的房间 " + code + " 游戏结束！";
+            var names = group.Select(t => string.IsNullOrWhiteSpace(t.SenderName) ? t.SenderId : t.SenderName).Distinct();
+            var message = QqMessages.GameEnded(settings.MessageFormat, code, names);
             var (sent, _) = await SendToSessionAsync(settings, group.Key, message);
             if (sent)
             {

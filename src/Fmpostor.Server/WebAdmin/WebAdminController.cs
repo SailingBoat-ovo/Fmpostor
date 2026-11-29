@@ -44,7 +44,7 @@ public class WebAdminController : ControllerBase
     private readonly UpdateService _update;
     private readonly ILogger<WebAdminController> _logger;
 
-    private static readonly string PluginVersion = "Max-800.2-fix1-20261129";
+    private static readonly string PluginVersion = "Max-800.2-20261129-fix2";
 
     public WebAdminController(
         GameTrackerService tracker,
@@ -2431,11 +2431,27 @@ public class WebAdminController : ControllerBase
             // Turbo-650: QQ 消息模板（空 = 使用内置默认；面板未修改时在编辑框里显示默认值）
             roomReportTemplate = s.RoomReportTemplate,
             statusReplyTemplate = s.StatusReplyTemplate,
-            defaultRoomReportTemplate = RoomMonitorService.DefaultRoomReportTemplate,
-            defaultStatusReplyTemplate = RoomMonitorService.DefaultStatusReplyTemplate,
+            defaultRoomReportTemplate = RoomMonitorService.DefaultRoomReportTemplateFor(s),
+            defaultStatusReplyTemplate = RoomMonitorService.DefaultStatusReplyTemplateFor(s),
             // Turbo-650: 状态命令（默认 #在线状态，可配置多个；未配置返回生效默认）
             statusTriggers = RoomMonitorService.StatusTriggerList(s),
             defaultStatusTriggers = RoomMonitorService.DefaultStatusTriggers,
+            // 全部群命令(当前生效值)与内置默认, 以及消息排版
+            commands = RoomMonitorService.CommandSet(s),
+            defaultCommands = new
+            {
+                status = QqMessages.DefaultStatusCommands,
+                help = QqMessages.DefaultHelpCommands,
+                subscribe = QqMessages.DefaultSubscribeCommands,
+                unsubscribe = QqMessages.DefaultUnsubscribeCommands,
+                sessionId = QqMessages.DefaultSessionIdCommands,
+            },
+            messageFormat = QqMessages.NormalizeFormat(s.MessageFormat),
+            defaultTemplates = new
+            {
+                markdown = new { roomReport = QqMessages.DefaultRoomReportTemplate(QqMessages.FormatMarkdown), statusReply = QqMessages.DefaultStatusReplyTemplate(QqMessages.FormatMarkdown) },
+                plain = new { roomReport = QqMessages.DefaultRoomReportTemplate(QqMessages.FormatPlain), statusReply = QqMessages.DefaultStatusReplyTemplate(QqMessages.FormatPlain) },
+            },
             // 最近通过插件发过命令的群(会话 ID), 面板上可以一键加入推送会话。
             seenSessions = _roomMonitor.SeenSessions(),
         });
@@ -2465,6 +2481,18 @@ public class WebAdminController : ControllerBase
             string? reportTpl = body.TryGetProperty("roomReportTemplate", out var rt) ? rt.GetString() : null;
             string? statusTpl = body.TryGetProperty("statusReplyTemplate", out var st) ? st.GetString() : null;
             List<string>? statusTriggers = body.TryGetProperty("statusTriggers", out var tg) ? tg.Deserialize<List<string>>() : null;
+            List<string>? Cmds(string key) => body.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Array ? v.Deserialize<List<string>>() : null;
+            var helpCmds = Cmds("helpCommands");
+            var subCmds = Cmds("subscribeCommands");
+            var unsubCmds = Cmds("unsubscribeCommands");
+            var sidCmds = Cmds("sessionIdCommands");
+            string? messageFormat = body.TryGetProperty("messageFormat", out var mf) ? mf.GetString() : null;
+
+            var commandProblem = _roomMonitor.ValidateCommands(statusTriggers, helpCmds, subCmds, unsubCmds, sidCmds);
+            if (commandProblem != null)
+            {
+                return Ok(new { success = false, message = commandProblem });
+            }
 
             // The panel echoes the masked token back when unchanged — a masked value
             // must never overwrite the real secret; treat it as "not modified".
@@ -2480,7 +2508,8 @@ public class WebAdminController : ControllerBase
                 token = null;
             }
 
-            _roomMonitor.UpdateSettings(enabled, url, token, sessions, name, reportTpl, statusTpl, statusTriggers);
+            _roomMonitor.UpdateSettings(enabled, url, token, sessions, name, reportTpl, statusTpl, statusTriggers,
+                helpCmds, subCmds, unsubCmds, sidCmds, messageFormat);
             _logService.AddLog("monitor_settings", "Updated room monitor settings", GetClientIp());
 
             // 设置照样保存, 但地址明显填错时把原因带回面板提醒管理员。
@@ -2519,7 +2548,7 @@ public class WebAdminController : ControllerBase
         if (string.IsNullOrWhiteSpace(session))
             return Ok(new { success = false, message = "没有可测试的会话：请先填写推送会话。" });
 
-        var (ok, detail) = await _roomMonitor.SendTestAsync(session!, "✅ Fmpostor 与 AstrBot 连接测试成功。");
+        var (ok, detail) = await _roomMonitor.SendTestAsync(session!, _roomMonitor.BuildTestMessage());
         return Ok(new { success = ok, message = ok ? "已发送到 " + session : "发送失败：" + detail });
     }
 
@@ -2559,7 +2588,7 @@ public class WebAdminController : ControllerBase
         if (!BridgeAuthorized())
             return Unauthorized(new { success = false, message = "Invalid bridge token." });
 
-        return Ok(new { success = true, commands = _roomMonitor.BridgeCommands(), prefixCommands = new[] { "#订阅", "#退订" } });
+        return Ok(new { success = true, commands = _roomMonitor.BridgeCommands(), prefixCommands = _roomMonitor.BridgePrefixCommands() });
     }
 
     /// <summary>

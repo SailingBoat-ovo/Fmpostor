@@ -999,21 +999,34 @@
                 <button class="btn btn-primary" onclick="saveMonitorSettings()">保存</button>
                 <button class="btn" onclick="testMonitorSend()">发送测试消息</button>
               </div>
-              <div class="form-row">
-                <div class="form-group" style="flex:2;"><label>状态命令（群内发这些命令即回报房间列表；多个用逗号分隔，默认 #在线状态）<a href="javascript:void(0)" onclick="resetStatusTriggers()" style="font-size:11px;margin-left:8px;">恢复默认</a></label><input type="text" id="monitorStatusTriggers" placeholder="#在线状态" style="font-family:var(--mono);"></div>
+              <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
+                <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;line-height:1.7;">💬 QQ 群命令（全部可自定义；每项可填多个，用逗号分隔；英文不区分大小写；留空 = 默认）<a href="javascript:void(0)" onclick="resetQqCommands()" style="font-size:11px;margin-left:8px;">全部恢复默认</a></div>
+                <div class="form-row">
+                  <div class="form-group"><label>状态命令（回复在线房间）</label><input type="text" id="monitorStatusTriggers" placeholder="#在线状态" style="font-family:var(--mono);"></div>
+                  <div class="form-group"><label>帮助命令</label><input type="text" id="monitorHelpCommands" placeholder="#帮助,#help" style="font-family:var(--mono);"></div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group"><label>订阅命令（后面跟房间号）</label><input type="text" id="monitorSubscribeCommands" placeholder="#订阅" style="font-family:var(--mono);"></div>
+                  <div class="form-group"><label>退订命令（后面跟房间号）</label><input type="text" id="monitorUnsubscribeCommands" placeholder="#退订" style="font-family:var(--mono);"></div>
+                  <div class="form-group"><label>会话 ID 命令</label><input type="text" id="monitorSessionIdCommands" placeholder="#会话ID,#sid" style="font-family:var(--mono);"></div>
+                </div>
+                <div class="form-row">
+                  <div class="form-group"><label>QQ 消息排版</label><select id="monitorMessageFormat" onchange="onMonitorFormatChange()"><option value="markdown">Markdown（QQ 官方机器人，推荐）</option><option value="plain">纯文本（不渲染 Markdown 的平台）</option></select></div>
+                </div>
+                <div style="font-size:12px;color:var(--text-muted);line-height:1.7;">AstrBot 给 QQ 官方机器人发消息默认按 Markdown 渲染：标题、加粗、列表都会正常显示。用别的不渲染 Markdown 的平台时选「纯文本」。改了命令保存后，AstrBot 插件最多 60 秒内自动生效，不用改插件。</div>
               </div>
               <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
-                <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;line-height:1.7;">🤖 QQ 消息模板（BOT 发送的两条消息可自由编辑；占位符：<code>{server}</code> 服务器名 · <code>{count}</code> 房间数 · <code>{rooms}</code> 房间列表 · <code>{time}</code> 时间。未修改时编辑框里显示的就是内置默认格式，保持原样保存即继续使用默认）</div>
+                <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;line-height:1.7;">🤖 QQ 消息模板（BOT 发送的两条消息可自由编辑；占位符：<code>{server}</code> 服务器名 · <code>{count}</code> 房间数 · <code>{rooms}</code> 房间列表 · <code>{summary}</code> 一句概况（房间数 + 更新时间）· <code>{time}</code> 时间。未修改时编辑框里显示的就是内置默认格式，保持原样保存即继续使用默认）</div>
                 <div class="form-group">
                   <label>消息一 · /m 房间报告 <a href="javascript:void(0)" onclick="resetMonitorTemplate('monitorRoomReportTemplate','defaultRoomReportTemplate')" style="font-size:11px;">恢复默认</a></label>
                   <textarea id="monitorRoomReportTemplate" class="rich-input" rows="5" style="width:100%;"></textarea>
                 </div>
                 <div class="form-group">
-                  <label>消息二 · #在线状态 回复 <a href="javascript:void(0)" onclick="resetMonitorTemplate('monitorStatusReplyTemplate','defaultStatusReplyTemplate')" style="font-size:11px;">恢复默认</a></label>
+                  <label>消息二 · 状态命令的回复 <a href="javascript:void(0)" onclick="resetMonitorTemplate('monitorStatusReplyTemplate','defaultStatusReplyTemplate')" style="font-size:11px;">恢复默认</a></label>
                   <textarea id="monitorStatusReplyTemplate" class="rich-input" rows="5" style="width:100%;"></textarea>
                 </div>
               </div>
-              <div style="font-size:12px;color:var(--text-muted);line-height:1.7;margin-top:10px;">群内命令（经 AstrBot 插件转发）：<code>#在线状态</code>（或面板配置的其它状态命令）房间报告 · <code>#订阅 房间号</code> 游戏结束后在原群提醒 · <code>#退订 房间号</code> · <code>#帮助</code>。房主游戏内 <code>/m</code> 推送房间报告，<code>/m 备注</code> 报告中本房间附一次性备注。</div>
+              <div style="font-size:12px;color:var(--text-muted);line-height:1.7;margin-top:10px;">群内命令经 AstrBot 插件转发，命令名以上方「QQ 群命令」为准（默认 <code>#在线状态</code> · <code>#订阅 房间号</code> · <code>#退订 房间号</code> · <code>#会话ID</code> · <code>#帮助</code>）。房主游戏内 <code>/m</code> 推送房间报告，<code>/m 备注</code> 报告中本房间附一次性备注。</div>
             </div>
           </div>
           <div class="card">

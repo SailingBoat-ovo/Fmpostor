@@ -23,7 +23,7 @@ namespace Fmpostor.Server.WebAdmin;
 public class UpdateService
 {
     private const string Repo = "SailingBoat-ovo/Fmpostor";
-    private const string CurrentVersion = "Max-800.2-fix1-20261129";
+    private const string CurrentVersion = "Max-800.2-20261129-fix2";
 
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<UpdateService> _logger;
@@ -49,7 +49,8 @@ public class UpdateService
     /// ("Max-800.0" &gt; "Turbo-700.0": any letter prefix, compared by number). Prevents an old release from luring a newer
     /// server into a downgrade just because the tags differ.</summary>
     /// <remarks>
-    ///     修复版带 "-fixN" 后缀: Max-800.2 &lt; Max-800.2-fix1 &lt; Max-800.2-fix2 &lt; Max-800.3。
+    ///     修复版带 "-fixN" 后缀, 中间可以夹构建日期:
+    ///     Max-800.2 &lt; Max-800.2-fix1 &lt; Max-800.2-20261129-fix2 &lt; Max-800.3。
     /// </remarks>
     private static bool IsNewerTag(string latest, string current)
     {
@@ -61,10 +62,10 @@ public class UpdateService
         return a > b;
     }
 
-    /// <summary>"Max-800.2-fix1" → 800 002 001; 认不出的格式返回 -1。</summary>
+    /// <summary>"Max-800.2-fix1" / "Max-800.2-20261129-fix2" → 800 002 00N; 认不出的格式返回 -1。</summary>
     private static long TagNumber(string? tag)
     {
-        var m = Regex.Match(tag ?? "", @"^[A-Za-z]+-(\d+)(?:\.(\d+))?(?:-fix(\d+))?$", RegexOptions.IgnoreCase);
+        var m = Regex.Match(tag ?? "", @"^[A-Za-z]+-(\d+)(?:\.(\d+))?(?:-\d{8})?(?:-fix(\d+))?$", RegexOptions.IgnoreCase);
         if (!m.Success)
             return -1;
         long major = long.Parse(m.Groups[1].Value);

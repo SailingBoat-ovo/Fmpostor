@@ -12,7 +12,7 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-800.2-fix1** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-800.2-20261129-fix2** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
@@ -23,7 +23,7 @@
 - 📼 **对局复盘** — 身份分配 / 击杀链 / 投票时间线全存档
 - ⏰ **定时任务 + AI** — 定时发消息、清数据，还能定时让 AI 干活
 - 🛡️ **全链路审计** — 举报 / 进出服 / 聊天 / IP 足迹留痕，一键封禁
-- 📣 **QQ 群联动**（AstrBot，可直接接入 QQ 官方机器人）— `#在线状态` 查房间、`/m` 推送房间报告、`#订阅` 游戏结束提醒；配套插件 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
+- 📣 **QQ 群联动**（AstrBot，可直接接入 QQ 官方机器人）— `#在线状态` 查房间、`/m` 推送房间报告、`#订阅` 游戏结束提醒；群命令全部可自定义，消息按 QQ Markdown 排版；配套插件 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
 - 🧩 **常用插件全部内置** — 欢迎语（含一言）、解散房间、房主转让、称号、自动开局、房间监控，无需另装
 - 📱 **手机竖屏面板** — 抽屉菜单 + 底部导航，表格自动变卡片
 - 📶 **真实延迟** — 面板延迟精确到个位毫秒（不再被钳在 50ms 以上）
@@ -142,7 +142,11 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 ### 📝 更新日志
 
-**Max-800.2-fix1-20261129**（最新）
+**Max-800.2-20261129-fix2**（最新）
+
+- 💬 QQ 群命令全部可自定义（状态 / 帮助 / 订阅 / 退订 / 会话 ID，每组可多个）；所有 QQ 消息按 QQ Markdown 重新排版，另有纯文本模式
+
+**Max-800.2-fix1-20261129**
 
 - 📢 QQ 群广播：新增群命令 `#会话ID` 直接查本群会话 ID，面板可一键添加最近发过命令的群；AstrBot 地址 / API Key / 会话 ID 填错时给出明确说明
 
@@ -196,7 +200,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-800.2-fix1** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-800.2-20261129-fix2** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
@@ -207,7 +211,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 - 📼 **Match replays**: role assignment, kill chains and vote timelines are all archived
 - ⏰ **Scheduled tasks + AI**: send messages, clean data, or have the AI run jobs on a schedule
 - 🛡️ **Full audit trail**: reports, joins/leaves, chat and IP footprints are logged; ban in one click
-- 📣 **QQ group integration** (through AstrBot, which connects to the official QQ bot directly): `#在线状态` room list, `/m` room reports, `#订阅` game-end reminders; companion plugin 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
+- 📣 **QQ group integration** (through AstrBot, which connects to the official QQ bot directly): `#在线状态` room list, `/m` room reports, `#订阅` game-end reminders; every group command is customisable and messages are laid out in QQ Markdown; companion plugin 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
 - 🧩 **Common plugins built in**: welcome messages (with Hitokoto quotes), close room, host transfer, titles, auto start and room monitor, with no extra installs
 - 📱 **Phone-friendly panel**: slide-out menu and bottom navigation; tables turn into cards
 - 📶 **Real latency**: the panel shows latency down to single-digit milliseconds (no longer clamped at 50 ms)
@@ -309,7 +313,11 @@ Reverse-proxy port 443 to the server's port 22023 with Nginx or Caddy; see the u
 
 ### 📝 Changelog
 
-**Max-800.2-fix1-20261129** (latest)
+**Max-800.2-20261129-fix2** (latest)
+
+- 💬 Every QQ group command is customisable (status / help / subscribe / unsubscribe / session ID, several each); all QQ messages redesigned for QQ Markdown, with a plain-text mode
+
+**Max-800.2-fix1-20261129**
 
 - 📢 QQ group broadcasts: new `#会话ID` group command shows the group's session ID, the panel adds recently seen groups in one click, and wrong AstrBot addresses, API keys or session IDs are explained clearly
 
