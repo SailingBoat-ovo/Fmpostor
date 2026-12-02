@@ -140,6 +140,10 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 用 Nginx / Caddy 将 443 反代到服务端 22023 端口即可，详见上游文档 [docs/Http-server.md](https://github.com/Impostor/Impostor/blob/master/docs/Http-server.md)。
 
+### 🔧 插件开发
+
+服务端支持 .NET 8 插件：监听开房、进房、聊天、开会、击杀等事件，调用服务端接口，读取自己的配置，添加 HTTP 接口。教程见 👉 **[docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)**，可运行的示例在 [samples/HelloPlugin](samples/HelloPlugin)。
+
 ### 📝 更新日志
 
 **Max-800.3-20261202**（最新）
@@ -316,6 +320,10 @@ A standard `dotnet publish`, with no obfuscation.
 **HTTPS (required by game 16.0.5+)**
 
 Reverse-proxy port 443 to the server's port 22023 with Nginx or Caddy; see the upstream guide [docs/Http-server.md](https://github.com/Impostor/Impostor/blob/master/docs/Http-server.md).
+
+### 🔧 Plugin development
+
+The server loads .NET 8 plugins: listen to rooms being created, players joining, chat, meetings, kills and more, call the server API, read your own configuration and add HTTP endpoints. Guide: 👉 **[docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)**; a working example is in [samples/HelloPlugin](samples/HelloPlugin).
 
 ### 📝 Changelog
 
