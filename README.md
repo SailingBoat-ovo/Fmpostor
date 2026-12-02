@@ -12,7 +12,7 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-800.2-20261129-fix4** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-800.3** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
@@ -142,13 +142,9 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 ### 📝 更新日志
 
-**Max-800.2-20261129-fix4**（最新）
+**Max-800.3-20261202**（最新）
 
-- 🪪 修复服务端重启后已在线玩家的好友码 / PUID 显示为空（每次开房 / 进房按令牌重新登记身份）
-
-**Max-800.2-20261129-fix3**
-
-- 🪪 修复服务器套 CDN（如腾讯 EdgeOne）时玩家好友码 / PUID 显示为空；套 CDN 的服务器建议开启多端口分配
+- 🪪 面板里玩家的好友码 / PUID 不再显示为空：支持 CDN（腾讯 EdgeOne 等）真实 IP、服务端重启后按令牌恢复身份、多端口分配自动续期（IPv6 / 移动网络玩家请开启多端口分配）
 
 **Max-800.2-20261129-fix2**
 
@@ -208,7 +204,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-800.2-20261129-fix4** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-800.3** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
@@ -321,13 +317,9 @@ Reverse-proxy port 443 to the server's port 22023 with Nginx or Caddy; see the u
 
 ### 📝 Changelog
 
-**Max-800.2-20261129-fix4** (latest)
+**Max-800.3-20261202** (latest)
 
-- 🪪 Fixed empty friend codes / PUIDs for players already online when the server restarts (identity re-registered from the token on every create / join)
-
-**Max-800.2-20261129-fix3**
-
-- 🪪 Fixed empty friend codes / PUIDs when the server is behind a CDN (e.g. Tencent EdgeOne); servers behind a CDN should enable delta ports
+- 🪪 Player friend codes / PUIDs no longer show up empty: real client IPs behind CDNs (Tencent EdgeOne etc.), identities restored from the token after a restart, delta ports renewed automatically (enable delta ports for IPv6 / mobile-network players)
 
 **Max-800.2-20261129-fix2**
 

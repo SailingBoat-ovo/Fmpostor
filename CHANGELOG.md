@@ -6,30 +6,22 @@
 
 ## 中文
 
-### Max-800.2-20261129-fix4
-
-上一版本：Max-800.2-20261129-fix3。可在面板「自动更新」一键升级。
-
-#### 🪪 修复：服务端重启后，已在线的玩家好友码 / PUID 显示为空
-
-- 游戏客户端会一直沿用拿到的登录令牌，不会每次进房都重新请求 `/api/user`。服务端记下的身份只存在内存里、保留 10 分钟，所以服务端重启（包括自动更新）之后，或者拿令牌超过 10 分钟后再开房 / 进房的玩家，进房时对不上身份，面板「在线玩家」里好友码、FID、PUID 显示「-」，日志里是 `PUID:(none)`，而且日志里在他进房前找不到 `[Token]` 行。
-- 现在玩家每次开房、按房间号进房、看房间列表时（`/api/games`，请求里带着他自己的令牌），服务端都会按令牌里的 PUID 重新登记身份，好友码从本地缓存里取，不需要重新联网查询。日志里会出现 `[Token] Identity … restored from matchmaking token`。
-- `PUID:(none)` 的日志说明更准确：对不上身份是因为客户端最近一次请求来自另一个地址。
-
-#### 🧹 其他
-
-- 面板静态文件缓存版本号更新。
-
-### Max-800.2-20261129-fix3
+### Max-800.3-20261202
 
 上一版本：Max-800.2-20261129-fix2。可在面板「自动更新」一键升级。
 
-#### 🪪 修复：服务器套 CDN 时玩家好友码 / PUID 显示为空
+#### 🪪 面板里玩家的好友码 / PUID 不再显示为空
 
-- 玩家登录时（HTTPS 拿令牌）服务端按来访 IP 记下好友码和 PUID，进房时（UDP）再按 IP 对回去。域名挂在腾讯 EdgeOne 等 CDN 后面、再经过 nginx 时，以前读到的是 CDN 节点的 IP，进房时就对不上，面板「在线玩家」里好友码、FID、PUID 全是「-」，日志里是 `PUID:(none)`。
-- 现在优先读取 CDN 自己写入的真实访客 IP：`EO-Connecting-IP`（腾讯 EdgeOne）、`Ali-CDN-Real-IP`（阿里云 CDN）、`True-Client-IP`，原有的 `CF-Connecting-IP`（Cloudflare）保留。面板「操作日志」里的登录 IP 也会变成真实 IP。前提是 config.json 的 `WebAdmin` 里开启了 `TrustAllProxies`，或在 `TrustedProxies` 里填了前一跳代理（如本机 nginx 的 `127.0.0.1`）；两者默认都没开，此时只认直连 IP。
-- 日志：拿令牌时记录身份登记在哪个 IP 下；进房对不上身份时说明原因，并提示开启「多端口分配」。
-- 建议套了 CDN、或有玩家用 IPv6 的服务器开启「服务器选项 → 多端口分配」，并在防火墙 / 安全组放行对应 UDP 端口：每位玩家分到专属端口，按端口对身份，不受 CDN 和 IPv6 影响。
+玩家登录时（HTTPS 拿令牌）服务端记下好友码和 PUID，进房时（UDP 直连服务端）再对回到这个玩家身上。UDP 握手里没有任何身份信息，只能按 IP 或专属端口对应。以前下面几种情况都会对不上，面板「在线玩家」里好友码、FID、PUID 全是「-」，日志里是 `PUID:(none)`：
+
+- **服务器套了 CDN（如腾讯 EdgeOne）再经过 nginx**：以前读到的是 CDN 节点 IP。现在优先读取 CDN 写入的真实访客 IP：`EO-Connecting-IP`（腾讯 EdgeOne）、`Ali-CDN-Real-IP`（阿里云 CDN）、`True-Client-IP`，原有的 `CF-Connecting-IP`（Cloudflare）保留，然后才是 `X-Real-IP` / `X-Forwarded-For`。前提是 config.json 的 `WebAdmin` 里开启了 `TrustAllProxies`，或在 `TrustedProxies` 里填了前一跳代理（如本机 nginx 的 `127.0.0.1`），两者默认都没开。面板「操作日志」里的登录 IP 也会变成真实 IP。
+- **服务端重启后、或者玩家的令牌是很久以前拿的**：游戏客户端会缓存登录令牌，很久都不再请求 `/api/user`，而服务端记下的身份只保留 10 分钟、重启就清空。现在玩家每次开房、按房间号进房、看房间列表（`/api/games`，请求里带着他自己的令牌）时，服务端都按令牌里的 PUID 重新登记身份，好友码从本地缓存里取，不需要联网。
+- **多端口分配下用旧令牌的玩家**：专属端口闲置 5 分钟就会回收，以前这类玩家只能退回主端口按 IP 对。现在每次 `/api/games` 都会续上或重新分配专属端口并启动监听。
+- **IPv6 和运营商大内网**：这类玩家登录（HTTPS）和游戏（UDP）的 IP 本来就不一样，按 IP 无法对应，只能靠多端口分配按端口对。
+
+> 套 CDN 或有 IPv6 / 移动网络玩家的服务器，请在防火墙 / 安全组放行多端口分配的 UDP 端口范围（默认 22024–22223），再在「服务器选项 → 多端口分配」里开启。
+
+- 日志：拿令牌时记录身份登记在哪个 IP 下（`[Token] Identity … registered for IP …`）；按令牌恢复身份时记录 IP 和分到的端口（`[Token] Identity … restored from matchmaking token …`）；进房对不上时说明原因。
 
 #### 🧹 其他
 
@@ -284,30 +276,22 @@
 
 ## English
 
-### Max-800.2-20261129-fix4
-
-Previous version: Max-800.2-20261129-fix3. Upgrade in one click from the panel's auto-update page.
-
-#### 🪪 Fix: empty friend codes / PUIDs for players already online when the server restarts
-
-- Game clients keep using the login token they already have instead of calling `/api/user` before every join. The identity the server records is kept in memory for 10 minutes, so after a server restart (auto-updates included), or when a player creates / joins a room more than 10 minutes after getting the token, the join was not matched: friend code, FID and PUID showed as "-" under Online players, the log said `PUID:(none)`, and there was no `[Token]` line before the join.
-- Every create, join-by-code and room listing (`/api/games`, which carries the player's own token) now re-registers the identity from the PUID in the token, taking the friend code from the local cache without any network call. The log shows `[Token] Identity … restored from matchmaking token`.
-- The `PUID:(none)` log line now explains the mismatch: the client's latest request came from another address.
-
-#### 🧹 Other
-
-- The panel's static-file cache version was bumped.
-
-### Max-800.2-20261129-fix3
+### Max-800.3-20261202
 
 Previous version: Max-800.2-20261129-fix2. Upgrade in one click from the panel's auto-update page.
 
-#### 🪪 Fix: empty friend codes / PUIDs when the server is behind a CDN
+#### 🪪 Player friend codes / PUIDs no longer show up empty in the panel
 
-- When a player logs in (HTTPS token request) the server records their friend code and PUID under the visiting IP, then matches it again when they join over UDP. With the domain behind a CDN such as Tencent EdgeOne and then nginx, the server used to read the CDN node's IP, so the join never matched: friend code, FID and PUID showed as "-" under Online players and the log said `PUID:(none)`.
-- The real visitor IP is now read first from the headers CDNs write themselves: `EO-Connecting-IP` (Tencent EdgeOne), `Ali-CDN-Real-IP` (Aliyun CDN) and `True-Client-IP`, alongside the existing `CF-Connecting-IP` (Cloudflare). Login IPs in the panel's audit log become real IPs too. This needs `TrustAllProxies` enabled under `WebAdmin` in config.json, or the previous hop (e.g. `127.0.0.1` for a local nginx) listed in `TrustedProxies`; both are off by default, in which case only the direct IP is used.
-- Logging: the token request logs which IP the identity was registered under; an unmatched join explains why and suggests enabling delta ports.
-- Servers behind a CDN, or with IPv6 players, should enable Server options → Delta ports and open those UDP ports in the firewall / security group: each player gets a dedicated port and identities match by port, independent of CDNs and IPv6.
+When a player logs in (HTTPS token request) the server records their friend code and PUID, then matches them again when they join (UDP, straight to the server). The UDP handshake carries no identity, so the match is by IP or by dedicated port. In each of the cases below the join used to go unmatched: friend code, FID and PUID showed as "-" under Online players and the log said `PUID:(none)`.
+
+- **Server behind a CDN (e.g. Tencent EdgeOne) and then nginx**: the server used to read the CDN node's IP. The real visitor IP is now read first from headers CDNs write themselves: `EO-Connecting-IP` (Tencent EdgeOne), `Ali-CDN-Real-IP` (Aliyun CDN) and `True-Client-IP`, alongside the existing `CF-Connecting-IP` (Cloudflare), before `X-Real-IP` / `X-Forwarded-For`. This needs `TrustAllProxies` enabled under `WebAdmin` in config.json, or the previous hop (e.g. `127.0.0.1` for a local nginx) listed in `TrustedProxies`; both are off by default. Login IPs in the panel's audit log become real IPs too.
+- **After a server restart, or with an old token**: game clients cache their login token and may not call `/api/user` again for a long time, while the recorded identity was kept for 10 minutes and lost on restart. Every create, join-by-code and room listing (`/api/games`, which carries the player's own token) now re-registers the identity from the token's PUID, taking the friend code from the local cache without any network call.
+- **Delta ports with an old token**: an idle delta port is freed after 5 minutes, so such players used to fall back to the main port and IP matching. Every `/api/games` call now renews or re-allocates the delta port and starts its listener.
+- **IPv6 and carrier-grade NAT**: these players log in (HTTPS) and play (UDP) from different IPs, so IP matching cannot work; only delta ports (matching by port) can.
+
+> Servers behind a CDN, or with IPv6 / mobile-network players, should open the delta-port UDP range (default 22024–22223) in the firewall / security group, then enable Server options → Delta ports.
+
+- Logging: the token request logs which IP the identity was registered under (`[Token] Identity … registered for IP …`); identities restored from a token log the IP and the port (`[Token] Identity … restored from matchmaking token …`); unmatched joins explain why.
 
 #### 🧹 Other
 

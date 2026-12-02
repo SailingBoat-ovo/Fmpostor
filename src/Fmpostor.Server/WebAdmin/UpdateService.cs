@@ -23,7 +23,7 @@ namespace Fmpostor.Server.WebAdmin;
 public class UpdateService
 {
     private const string Repo = "SailingBoat-ovo/Fmpostor";
-    private const string CurrentVersion = "Max-800.2-20261129-fix4";
+    private const string CurrentVersion = "Max-800.3-20261202";
 
     private readonly IHttpClientFactory _httpFactory;
     private readonly ILogger<UpdateService> _logger;
@@ -50,7 +50,7 @@ public class UpdateService
     /// server into a downgrade just because the tags differ.</summary>
     /// <remarks>
     ///     修复版带 "-fixN" 后缀, 中间可以夹构建日期:
-    ///     Max-800.2 &lt; Max-800.2-fix1 &lt; Max-800.2-20261129-fix4 &lt; Max-800.3。
+    ///     Max-800.2 &lt; Max-800.2-fix1 &lt; Max-800.3-20261202 &lt; Max-800.3。
     /// </remarks>
     private static bool IsNewerTag(string latest, string current)
     {
@@ -62,7 +62,7 @@ public class UpdateService
         return a > b;
     }
 
-    /// <summary>"Max-800.2-fix1" / "Max-800.2-20261129-fix4" → 800 002 00N; 认不出的格式返回 -1。</summary>
+    /// <summary>"Max-800.2-fix1" / "Max-800.3-20261202" → 800 002 00N; 认不出的格式返回 -1。</summary>
     private static long TagNumber(string? tag)
     {
         var m = Regex.Match(tag ?? "", @"^[A-Za-z]+-(\d+)(?:\.(\d+))?(?:-\d{8})?(?:-fix(\d+))?$", RegexOptions.IgnoreCase);
