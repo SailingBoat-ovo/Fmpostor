@@ -117,6 +117,8 @@ namespace Fmpostor.Server.Net.State
 
         public bool IsHostAuthoritive => Host != null && Host.Client.GameVersion.HasDisableServerAuthorityFlag;
 
+        public Guid? ModGuid { get; internal set; }
+
         internal GameNet GameNet { get; }
 
         public bool TryGetPlayer(int id, [MaybeNullWhen(false)] out ClientPlayer player)

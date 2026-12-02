@@ -89,7 +89,7 @@
 **Windows**
 
 1. 从 [Releases](https://github.com/SailingBoat-ovo/Fmpostor/releases) 下载 `Fmpostor.Server-win-x64.zip` 并解压
-2. 按需修改 `config.json`（公网 IP、端口等，默认即可直接运行）
+2. 打开压缩包里的 `config.json`，把 `Server.PublicIp` 改成服务器公网 IP（只在本机测试可保持 `127.0.0.1`）；其他项默认即可。仓库里的 `config.example.json` 是同一份默认配置
 3. 双击 `Fmpostor.Server.exe`，在防火墙放行 UDP 22023
 4. 游戏内添加服务器：`你的公网IP:22023`
 
@@ -144,6 +144,8 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 **Max-800.3-20261202**（最新）
 
+- 🧩 修复 TONE、EHR 等房主模组开房提示「创建游戏连线区失败」（支持官方模组开房消息）
+- 📦 发布包自带默认 config.json（不含任何密钥）
 - 🪪 面板里玩家的好友码 / PUID 不再显示为空：支持 CDN（腾讯 EdgeOne 等）真实 IP、服务端重启后按令牌恢复身份、多端口分配自动续期（IPv6 / 移动网络玩家请开启多端口分配）
 
 **Max-800.2-20261129-fix2**
@@ -281,7 +283,7 @@ Room code pool · multi-port pool · banned-word filter with statistics · welco
 **Windows**
 
 1. Download `Fmpostor.Server-win-x64.zip` from [Releases](https://github.com/SailingBoat-ovo/Fmpostor/releases) and unzip it
-2. Edit `config.json` if needed (public IP, ports…; the defaults run as is)
+2. Open the bundled `config.json` and set `Server.PublicIp` to the server's public IP (keep `127.0.0.1` for local testing only); the rest runs as is. `config.example.json` in the repository is the same default config
 3. Run `Fmpostor.Server.exe` and allow UDP 22023 through the firewall
 4. Add the server in game: `your-public-ip:22023`
 
@@ -319,6 +321,8 @@ Reverse-proxy port 443 to the server's port 22023 with Nginx or Caddy; see the u
 
 **Max-800.3-20261202** (latest)
 
+- 🧩 Fixed host-only mods such as TONE and EHR failing to create rooms (official "host modded game" message supported)
+- 📦 Release packages include a default config.json (no keys)
 - 🪪 Player friend codes / PUIDs no longer show up empty: real client IPs behind CDNs (Tencent EdgeOne etc.), identities restored from the token after a restart, delta ports renewed automatically (enable delta ports for IPv6 / mobile-network players)
 
 **Max-800.2-20261129-fix2**

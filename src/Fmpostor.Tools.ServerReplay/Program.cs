@@ -203,6 +203,11 @@ namespace Fmpostor.Tools.ServerReplay
                         Message00HostGameC2S.Deserialize(message, out var gameOptions, out _, out _);
                         GameOptions.Add(clientId, gameOptions);
                     }
+                    else if (tag == MessageFlags.HostModdedGame)
+                    {
+                        Message00HostGameC2S.DeserializeModded(message, out var gameOptions, out _, out _, out _);
+                        GameOptions.Add(clientId, gameOptions);
+                    }
                     else if (Connections.TryGetValue(clientId, out var client))
                     {
                         await client.Client!.HandleMessageAsync(message, messageType);

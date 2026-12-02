@@ -5,6 +5,7 @@ using Fmpostor.Api;
 using Fmpostor.Api.Config;
 using Fmpostor.Api.Games;
 using Fmpostor.Api.Innersloth;
+using Fmpostor.Api.Innersloth.GameOptions;
 using Fmpostor.Api.Net;
 using Fmpostor.Api.Net.Custom;
 using Fmpostor.Api.Net.Messages;
@@ -38,6 +39,12 @@ namespace Fmpostor.Server.Net
         public override async ValueTask<bool> ReportCheatAsync(CheatContext context, CheatCategory category, string message)
         {
             if (!_antiCheatConfig.Enabled)
+            {
+                return false;
+            }
+
+            // Rooms hosted with a registered mod GUID are exempt from anti-cheat: every client runs the same mod.
+            if (Player?.Game.ModGuid != null)
             {
                 return false;
             }
@@ -126,17 +133,37 @@ namespace Fmpostor.Server.Net
             switch (flag)
             {
                 case MessageFlags.HostGame:
+                case MessageFlags.HostModdedGame:
                 {
-                    // Read game settings.
-                    Message00HostGameC2S.Deserialize(reader, out var gameOptions, out _, out var gameFilterOptions);
+                    // Read game settings. Mods that register a mod GUID host with HostModdedGame,
+                    // which carries the same body plus the 16-byte GUID; without a reply the client
+                    // gives up after a while with "failed to create game session".
+                    IGameOptions gameOptions;
+                    GameFilterOptions gameFilterOptions;
+                    Guid? modGuid = null;
+
+                    if (flag == MessageFlags.HostModdedGame)
+                    {
+                        Message00HostGameC2S.DeserializeModded(reader, out gameOptions, out _, out gameFilterOptions, out var registeredGuid);
+                        modGuid = registeredGuid;
+                    }
+                    else
+                    {
+                        Message00HostGameC2S.Deserialize(reader, out gameOptions, out _, out gameFilterOptions);
+                    }
 
                     // Create game.
-                    var game = await _gameManager.CreateAsync(this, gameOptions, gameFilterOptions);
+                    var game = await _gameManager.CreateAsync(this, gameOptions, gameFilterOptions, modGuid);
 
                     if (game == null)
                     {
                         await DisconnectAsync(DisconnectReason.GameNotFound);
                         return;
+                    }
+
+                    if (modGuid != null)
+                    {
+                        _logger.LogInformation("[开房] {Name} ({Id}) 创建了模组房间 {Code}，模组 GUID {ModGuid}", Name, Id, game.Code, modGuid);
                     }
 
                     // Code in the packet below will be used in JoinGame.

@@ -59,6 +59,12 @@ public sealed class ListingManager
                 continue;
             }
 
+            // This listing endpoint has no mod filter, so mod-registered rooms stay out of it.
+            if (game.ModGuid != null)
+            {
+                continue;
+            }
+
             if (!_compatibilityConfig.AllowVersionMixing &&
                 game.Host != null &&
                 _compatibilityManager.CanJoinGame(game.Host.Client.GameVersion, gameVersion) != GameJoinError.None)

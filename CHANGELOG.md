@@ -10,6 +10,19 @@
 
 上一版本：Max-800.2-20261129-fix2。可在面板「自动更新」一键升级。
 
+#### 🧩 修复：TONE、EHR 等房主模组开房提示「创建游戏连线区失败」
+
+- 新版房主模组（如 TONE 2.2、EHR）开房时会发 Among Us 官方新增的「模组开房」消息（编号 25，后面带模组 GUID），旧版服务端不认识这条消息，直接丢掉，客户端等了十几秒没有回应就提示「创建游戏连线区失败，请稍后再试」，日志里是 `Server received unknown flag 25.`，接着 `reason: GameNotFound`。
+- 现在服务端按官方格式处理这条消息，正常建房并记下模组 GUID，日志里会出现 `[开房] … 创建了模组房间 …，模组 GUID …`。
+- 带模组 GUID 的房间按官方规则处理：不进公开房间列表，反作弊不检查这类房间（房间里的人都装了同一个模组）。
+- 房主模组还需要 config.json 里 `Compatibility.AllowHostAuthority` 为 `true`，否则会被提示服务器不支持房主权限。
+
+#### 📦 发布包自带 config.json
+
+- Windows 压缩包和 Linux 压缩包里都带了一份默认 `config.json`，Release 里也单独提供下载；仓库里有同样内容的 `config.example.json`。里面没有任何密钥。
+- 默认值：允许房主模组（`AllowHostAuthority: true`）、反作弊关闭、断线重连开启、多端口分配关闭（先在防火墙 / 安全组放行 UDP 22024–22223，再打开 `DeltaPortsEnabled` 或在面板里开启）。
+- 对外开服前，请把 `Server.PublicIp` 改成服务器的公网 IP。已经在跑的服务器升级时不要覆盖自己的 config.json。
+
 #### 🪪 面板里玩家的好友码 / PUID 不再显示为空
 
 玩家登录时（HTTPS 拿令牌）服务端记下好友码和 PUID，进房时（UDP 直连服务端）再对回到这个玩家身上。UDP 握手里没有任何身份信息，只能按 IP 或专属端口对应。以前下面几种情况都会对不上，面板「在线玩家」里好友码、FID、PUID 全是「-」，日志里是 `PUID:(none)`：
@@ -279,6 +292,19 @@
 ### Max-800.3-20261202
 
 Previous version: Max-800.2-20261129-fix2. Upgrade in one click from the panel's auto-update page.
+
+#### 🧩 Fix: host-only mods such as TONE and EHR failed to create rooms
+
+- Recent host-only mods (e.g. TONE 2.2, EHR) host with Among Us's newer "host modded game" message (tag 25, followed by the mod's GUID). The server did not know this message and dropped it, so after about 15 seconds without a reply the client showed "failed to create game session"; the log said `Server received unknown flag 25.` followed by `reason: GameNotFound`.
+- The server now handles this message in the official format, creates the room and records the mod GUID. The log shows `[开房] … 创建了模组房间 …，模组 GUID …`.
+- Rooms with a mod GUID follow the official rules: they stay out of the public room list and anti-cheat does not check them (everyone in them runs the same mod).
+- Host-only mods also need `Compatibility.AllowHostAuthority` set to `true` in config.json, otherwise players are told the server does not support host authority.
+
+#### 📦 Release packages now include config.json
+
+- Both the Windows and the Linux archives include a default `config.json`, which is also attached to the release on its own; the repository has the same file as `config.example.json`. It contains no keys.
+- Defaults: host-only mods allowed (`AllowHostAuthority: true`), anti-cheat off, reconnect on, delta ports off (open UDP 22024–22223 in the firewall / security group first, then set `DeltaPortsEnabled` or turn it on in the panel).
+- Before opening the server to others, set `Server.PublicIp` to the server's public IP. When upgrading a running server, keep your own config.json.
 
 #### 🪪 Player friend codes / PUIDs no longer show up empty in the panel
 
