@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
@@ -17,8 +18,8 @@ namespace Fmpostor.Server.WebAdmin;
 ///     latest GitHub release of SailingBoat-ovo/Fmpostor and, on request, downloads the
 ///     matching OS asset, stages it under update_tmp\, writes a small takeover script
 ///     and exits so the script can swap the binaries and restart the server.
-///     config.json / webadmin_*.json are never shipped inside release assets, so a
-///     plain copy of the extracted payload cannot clobber local configuration.
+///     config.json, config.*.json and webadmin_*.json are removed from the extracted
+///     payload before the copy, so an update can never clobber local configuration.
 /// </summary>
 public class UpdateService
 {
@@ -194,6 +195,14 @@ public class UpdateService
             if (!File.Exists(newExe))
                 return (false, "Extracted payload does not contain the server binary.");
 
+            // The takeover script copies everything in the payload over the server folder.
+            // Whatever a release archive contains, the server's own configuration and data
+            // must survive the update.
+            foreach (var removed in RemoveLocalStateFiles(staging))
+            {
+                _logger.LogInformation("[Update] kept the local {File}; the copy in the update package was skipped", removed);
+            }
+
             WriteTakeoverScript(dir, tmp);
 
             _logger.LogInformation("[Update] takeover script armed; exiting so it can swap binaries.");
@@ -214,6 +223,36 @@ public class UpdateService
             Interlocked.Exchange(ref _applying, 0);
             return (false, "Update failed: " + ex.Message);
         }
+    }
+
+    /// <summary>
+    ///     Deletes configuration and data files (config.json, config.*.json, webadmin_*.json;
+    ///     *.example.json templates are kept) from an extracted update package,
+    ///     so copying the package over the server folder can never replace them.
+    ///     Returns the relative paths that were removed.
+    /// </summary>
+    internal static List<string> RemoveLocalStateFiles(string staging)
+    {
+        var removed = new List<string>();
+        foreach (var path in Directory.EnumerateFiles(staging, "*.json", SearchOption.AllDirectories))
+        {
+            var name = Path.GetFileName(path);
+            var isLocalState =
+                string.Equals(name, "config.json", StringComparison.OrdinalIgnoreCase)
+                || (name.StartsWith("config.", StringComparison.OrdinalIgnoreCase)
+                    && !name.EndsWith(".example.json", StringComparison.OrdinalIgnoreCase))
+                || name.StartsWith("webadmin_", StringComparison.OrdinalIgnoreCase);
+
+            if (!isLocalState)
+            {
+                continue;
+            }
+
+            File.Delete(path);
+            removed.Add(Path.GetRelativePath(staging, path));
+        }
+
+        return removed;
     }
 
     private static void WriteTakeoverScript(string dir, string tmp)

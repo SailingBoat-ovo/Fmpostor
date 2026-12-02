@@ -17,11 +17,12 @@
 - 带模组 GUID 的房间按官方规则处理：不进公开房间列表，反作弊不检查这类房间（房间里的人都装了同一个模组）。
 - 房主模组还需要 config.json 里 `Compatibility.AllowHostAuthority` 为 `true`，否则会被提示服务器不支持房主权限。
 
-#### 📦 发布包自带 config.json
+#### 📦 Release 附带默认配置，升级不会覆盖本地配置
 
-- Windows 压缩包和 Linux 压缩包里都带了一份默认 `config.json`，Release 里也单独提供下载；仓库里有同样内容的 `config.example.json`。里面没有任何密钥。
+- Release 里单独提供 `config.json`（默认配置，不含任何密钥）；Windows / Linux 压缩包里是同样内容的 `config.example.json`，仓库里也有一份。首次部署时把它改名为 `config.json`，或者直接下载单独的 `config.json`。
+- 压缩包里故意不放 `config.json`：升级时直接解压覆盖、或用面板「自动更新」，都不会替换你自己的配置。自动更新还会额外跳过更新包里的 `config.json`、`config.*.json` 和 `webadmin_*.json`，以后不管更新包里带了什么，本地配置和面板数据都不会被换掉。
 - 默认值：允许房主模组（`AllowHostAuthority: true`）、反作弊关闭、断线重连开启、多端口分配关闭（先在防火墙 / 安全组放行 UDP 22024–22223，再打开 `DeltaPortsEnabled` 或在面板里开启）。
-- 对外开服前，请把 `Server.PublicIp` 改成服务器的公网 IP。已经在跑的服务器升级时不要覆盖自己的 config.json。
+- 对外开服前，请把 `Server.PublicIp` 改成服务器的公网 IP。`127.0.0.1` 只能本机连，其他玩家会提示连接中断（`Reliable packet 0 … was not ack'd`）。
 
 #### 🪪 面板里玩家的好友码 / PUID 不再显示为空
 
@@ -300,11 +301,12 @@ Previous version: Max-800.2-20261129-fix2. Upgrade in one click from the panel's
 - Rooms with a mod GUID follow the official rules: they stay out of the public room list and anti-cheat does not check them (everyone in them runs the same mod).
 - Host-only mods also need `Compatibility.AllowHostAuthority` set to `true` in config.json, otherwise players are told the server does not support host authority.
 
-#### 📦 Release packages now include config.json
+#### 📦 Default configuration attached to the release; upgrades never replace your configuration
 
-- Both the Windows and the Linux archives include a default `config.json`, which is also attached to the release on its own; the repository has the same file as `config.example.json`. It contains no keys.
+- The release has a standalone `config.json` (default settings, no keys); the Windows / Linux archives contain the same file as `config.example.json`, and so does the repository. On a first install rename it to `config.json`, or download the standalone `config.json`.
+- The archives deliberately contain no `config.json`: unpacking an upgrade over the server folder, or the panel's auto-update, never replaces your configuration. Auto-update also skips any `config.json`, `config.*.json` and `webadmin_*.json` in the update package, so whatever a package contains, local configuration and panel data are never replaced.
 - Defaults: host-only mods allowed (`AllowHostAuthority: true`), anti-cheat off, reconnect on, delta ports off (open UDP 22024–22223 in the firewall / security group first, then set `DeltaPortsEnabled` or turn it on in the panel).
-- Before opening the server to others, set `Server.PublicIp` to the server's public IP. When upgrading a running server, keep your own config.json.
+- Before opening the server to others, set `Server.PublicIp` to the server's public IP. With `127.0.0.1` only the server machine itself can connect; other players get a disconnect (`Reliable packet 0 … was not ack'd`).
 
 #### 🪪 Player friend codes / PUIDs no longer show up empty in the panel
 
