@@ -42,11 +42,11 @@ public class ChatFileInfo
 public class ChatService
 {
     private readonly IGameManager _gameManager;
+    private readonly EventLogService _eventLog;
     private readonly ILogger<ChatService> _logger;
     private readonly string _chatLogDir;
     private readonly object _flushLock = new();
     private readonly Dictionary<string, List<ChatLogEntry>> _pending = new();
-    private readonly System.Threading.Timer _flushTimer;
 
     private const int MaxEntriesPerFile = 2000;
 
@@ -56,14 +56,12 @@ public class ChatService
         WriteIndented = true,
     };
 
-    public ChatService(IGameManager gameManager, ILogger<ChatService> logger)
+    public ChatService(IGameManager gameManager, EventLogService eventLog, ILogger<ChatService> logger)
     {
         _gameManager = gameManager;
+        _eventLog = eventLog;
         _logger = logger;
         _chatLogDir = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "chatlog");
-        Directory.CreateDirectory(_chatLogDir);
-        _flushTimer = new System.Threading.Timer(_ => Flush(), null,
-            TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(2));
     }
 
     public async Task SendPublicMessageAsync(string gameCode, string message, string senderName)
@@ -80,7 +78,7 @@ public class ChatService
                 }
             }
 
-            await SaveChatLogAsync(gameCode, game, "public", message, senderName, null);
+            _eventLog.LogPanelChat(game, "panel_public", message, senderName, null);
             _logger.LogInformation("[Chat] Public message sent to game {Code}: {Msg}", gameCode, message);
             return;
         }
@@ -98,7 +96,7 @@ public class ChatService
                 {
                     await player.Character.SendChatToPlayerAsync($"[{senderName}] {message}", player.Character);
 
-                    await SaveChatLogAsync(gameCode, game, "private", message, senderName, player.Client.Id);
+                    _eventLog.LogPanelChat(game, "panel_private", message, senderName, new[] { player });
                     _logger.LogInformation("[Chat] Private message sent to player {Name} in game {Code}: {Msg}",
                         player.Character.PlayerInfo?.PlayerName ?? player.Client.Name, gameCode, message);
                 }
@@ -127,7 +125,7 @@ public class ChatService
                 }
             }
 
-            await SaveChatLogAsync(game.Code.Code, game, "public", message, senderName, null);
+            _eventLog.LogPanelChat(game, "panel_public", message, senderName, null);
             _logger.LogInformation("[Chat] Public message sent to game {Code}: {Msg}", game.Code.Code, message);
             delivered++;
         }
@@ -186,55 +184,11 @@ public class ChatService
                 }
 
                 await player.Character.SendChatToPlayerAsync($"[{senderName}] {message}", player.Character);
-                await SaveChatLogAsync(game.Code.Code, game, "private", message, senderName, player.Client.Id);
+                _eventLog.LogPanelChat(game, "panel_private", message, senderName, new[] { player });
                 _logger.LogInformation("[Chat] Private message sent to player {Name} in game {Code}: {Msg}",
                     player.Character.PlayerInfo?.PlayerName ?? player.Client.Name, game.Code.Code, message);
             }
         }
-    }
-
-    public async Task SavePlayerChatAsync(string gameCode, string playerName, string message)
-    {
-        foreach (var game in _gameManager.Games)
-        {
-            if (game.Code.Code == gameCode)
-            {
-                await SaveChatLogAsync(gameCode, game, "player", message, playerName, null);
-                return;
-            }
-        }
-    }
-
-    private async Task SaveChatLogAsync(string gameCode, IGame game, string type, string message, string sender, int? targetId)
-    {
-        var entry = new ChatLogEntry
-        {
-            Time = DateTime.UtcNow,
-            Type = type,
-            Sender = sender,
-            Message = message,
-            TargetClientId = targetId,
-        };
-
-        var gameDirName = SanitizeFileName($"{gameCode}_{game.HostId}_{game.GameState}");
-        var filePath = Path.Combine(
-            Path.Combine(_chatLogDir, gameDirName),
-            $"{DateTime.UtcNow:yyyy-MM-dd}.json");
-
-        // Append to an in-memory buffer; the timer flushes to disk every few seconds.
-        // This keeps file I/O off the single-threaded game packet processing path.
-        lock (_flushLock)
-        {
-            if (!_pending.TryGetValue(filePath, out var list))
-            {
-                list = new List<ChatLogEntry>();
-                _pending[filePath] = list;
-            }
-
-            list.Add(entry);
-        }
-
-        await Task.CompletedTask;
     }
 
     public void Flush()
@@ -267,6 +221,7 @@ public class ChatService
         }
     }
 
+    /// <summary>Lists the chat files written by older versions (read-only; new chat goes to logs/chat).</summary>
     public ChatLogList GetChatLogFiles()
     {
         // Flush pending entries first so in-progress rooms appear immediately.
@@ -319,48 +274,18 @@ public class ChatService
     }
 
     /// <summary>
-    ///     Recent chat lines from the newest log files, used as AI analysis data.
+    ///     Recent chat lines (all rooms), used as AI analysis data.
     /// </summary>
     public List<string> GetRecentForAi(int limit = 60)
     {
-        Flush();
-
-        var result = new List<string>();
         try
         {
-            if (!Directory.Exists(_chatLogDir))
-            {
-                return result;
-            }
-
-            var files = Directory.GetDirectories(_chatLogDir)
-                .SelectMany(d => Directory.GetFiles(d, "*.json")
-                    .Select(f => new { Path = f, LastWrite = File.GetLastWriteTimeUtc(f) }))
-                .OrderByDescending(x => x.LastWrite)
-                .Take(3);
-
-            foreach (var file in files)
-            {
-                try
-                {
-                    var entries = JsonLines.Read<ChatLogEntry>(file.Path, JsonOptions);
-                    foreach (var entry in entries.TakeLast(20))
-                    {
-                        result.Add($"{entry.Time:MM-dd HH:mm:ss} {entry.Sender}: {entry.Message}");
-                    }
-                }
-                catch
-                {
-                    // Skip unreadable files.
-                }
-            }
+            return _eventLog.RecentChatLines(limit);
         }
         catch
         {
-            // Best effort.
+            return new List<string>();
         }
-
-        return result.TakeLast(limit).ToList();
     }
 
     private static string SanitizeFileName(string name)

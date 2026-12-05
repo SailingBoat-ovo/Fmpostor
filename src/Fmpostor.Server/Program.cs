@@ -195,6 +195,11 @@ namespace Fmpostor.Server
                     services.AddSingleton<BanDatabase>();
                     services.AddSingleton<BanService>();
                     services.AddSingleton<GameTrackerService>();
+                    services.AddSingleton<EventLogService>();
+                    services.AddSingleton<SystemMonitorService>();
+                    services.AddSingleton<Fmpostor.Server.Http.ServerStatsService>();
+                    services.AddSingleton<IEventListener>(p => p.GetRequiredService<Fmpostor.Server.Http.ServerStatsService>());
+                    services.AddSingleton<IEventListener>(p => p.GetRequiredService<EventLogService>());
                     services.AddSingleton<ChatService>();
                     services.AddSingleton<LogService>();
                     services.AddSingleton<GameEventHandler>();
@@ -408,7 +413,7 @@ namespace Fmpostor.Server
         }
 
         /// <summary>Current build version shown in the startup panel and the web panel.</summary>
-        private const string DisplayVersion = "Max-800.3-20261202";
+        private const string DisplayVersion = "Max-810.0-20261205";
 
         /// <summary>
         ///     Prints the startup panel.

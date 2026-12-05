@@ -9,8 +9,8 @@
   <!-- Max-800 Enterprise UI. CSP 基线：面板使用内联处理器与用户自定义服务器地址 -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https: ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>帆船控制台 · Among Us 服务器管理</title>
-  <link rel="stylesheet" href="css/style.css?v=8003203">
-  <link rel="stylesheet" href="css/mobile.css?v=8003203">
+  <link rel="stylesheet" href="css/style.css?v=8100001">
+  <link rel="stylesheet" href="css/mobile.css?v=8100001">
 </head>
 <body>
 
@@ -78,10 +78,10 @@
 
     <!-- 顶栏 -->
     <header class="topbar">
-      <div class="brand"><span class="logo">⚓</span><span>帆船控制台</span></div>
+      <div class="brand"><span class="logo"></span><span>帆船控制台</span></div>
       <span class="subtitle" id="headerInfo">未连接</span>
       <div class="global-search" id="globalSearch">
-        <span class="gs-glass">🔍</span>
+        <span class="gs-glass"></span>
         <input type="search" id="globalSearchInput" placeholder="搜索选项…" autocomplete="off" spellcheck="false" aria-label="搜索选项">
         <kbd class="gs-kbd">Ctrl K</kbd>
       </div>
@@ -94,25 +94,28 @@
         <option value="en">English</option>
       </select>
       <div class="theme-selector">
-        <button class="theme-btn" id="themeBtn" onclick="toggleThemePanel()" title="外观设置">🎨</button>
+        <button class="theme-btn" id="themeBtn" onclick="toggleThemePanel()" title="外观设置"></button>
         <div class="theme-panel" id="themePanel">
           <div class="tp-section">
             <div class="tp-title">强调色</div>
             <div class="accent-grid" id="accentGrid"></div>
           </div>
           <div class="tp-section">
-            <div class="tp-title">明暗模式</div>
-            <div class="mode-row" id="modeRow">
-              <button class="mode-btn" data-mode="dark" onclick="setColorMode('dark')">🌙 深色</button>
-              <button class="mode-btn" data-mode="light" onclick="setColorMode('light')">☀️ 浅色</button>
+            <div class="tp-title">主题</div>
+            <div class="theme-list" id="modeRow">
+              <button class="theme-opt" data-mode="light" onclick="setColorMode('light')"><span class="sw sw-light"></span>经典浅色</button>
+              <button class="theme-opt" data-mode="dark" onclick="setColorMode('dark')"><span class="sw sw-dark"></span>石墨深色</button>
+              <button class="theme-opt" data-mode="midnight" onclick="setColorMode('midnight')"><span class="sw sw-midnight"></span>午夜蓝</button>
+              <button class="theme-opt" data-mode="paper" onclick="setColorMode('paper')"><span class="sw sw-paper"></span>护眼米色</button>
+              <button class="theme-opt" data-mode="system" onclick="setColorMode('system')"><span class="sw sw-system"></span>跟随系统</button>
             </div>
           </div>
         </div>
       </div>
-      <button id="updateBtn" class="btn btn-ghost btn-sm" onclick="checkUpdate()" title="检查更新">⬆ <span data-i18n="检查更新">检查更新</span></button>
-      <button id="refreshBtn" class="btn btn-ghost btn-sm" onclick="manualRefresh()">🔄 刷新</button>
-      <button class="btn btn-ghost btn-sm" onclick="goToServers()">🖥 切换服务器</button>
-      <span class="user-chip" id="userDisplay">👤 -</span>
+      <button id="updateBtn" class="btn btn-ghost btn-sm" onclick="checkUpdate()" title="检查更新"><span data-i18n="检查更新">检查更新</span></button>
+      <button id="refreshBtn" class="btn btn-ghost btn-sm" onclick="manualRefresh()">刷新</button>
+      <button class="btn btn-ghost btn-sm" onclick="goToServers()">切换服务器</button>
+      <span class="user-chip" id="userDisplay">-</span>
     </header>
 
     <!-- 侧边栏 + 内容 -->
@@ -128,10 +131,10 @@
 
         <div class="side-label">断线重连</div>
         <button class="tab" data-tab="reconnect" onclick="switchTab('reconnect')"><span class="tab-ico">🔌</span><span>断线重连</span></button>
-        <div class="side-label">行为记录</div>
-        <button class="tab" data-tab="behaviors" onclick="switchTab('behaviors')"><span class="tab-ico">📜</span><span>行为日志</span></button>
+        <div class="side-label">日志与审计</div>
+        <button class="tab" data-tab="eventlogs" onclick="switchTab('eventlogs')"><span class="tab-ico">📜</span><span>日志中心</span></button>
+        <button class="tab" data-tab="behaviors" onclick="switchTab('behaviors')"><span class="tab-ico">📜</span><span>对局行为</span></button>
         <button class="tab" data-tab="reports" onclick="switchTab('reports')"><span class="tab-ico">📢</span><span>举报处理</span></button>
-        <button class="tab" data-tab="connect" onclick="switchTab('connect')"><span class="tab-ico">🔗</span><span>连接日志</span></button>
         <button class="tab" data-tab="replays" onclick="switchTab('replays')"><span class="tab-ico">📼</span><span>对局复盘</span></button>
 
         <div class="side-label">玩家档案</div>
@@ -171,21 +174,35 @@
         <div id="tab-dashboard" class="tab-content">
           <div class="page-head"><h2>数据大屏</h2><div class="page-desc">服务器运行总览 · 每 60 秒自动刷新</div></div>
           <div class="stats-bar">
-            <div class="kpi-card"><div class="kpi-ico">🎮</div><div class="number" id="dashGames">-</div><div class="label">活跃房间</div></div>
-            <div class="kpi-card"><div class="kpi-ico">👥</div><div class="number" id="dashPlayers">-</div><div class="label">在线玩家</div></div>
-            <div class="kpi-card"><div class="kpi-ico">🛬</div><div class="number" id="dashJoins">-</div><div class="label">今日进服</div></div>
-            <div class="kpi-card"><div class="kpi-ico">💬</div><div class="number" id="dashChats">-</div><div class="label">今日消息</div></div>
-            <div class="kpi-card"><div class="kpi-ico">📢</div><div class="number" id="dashReports">-</div><div class="label">今日举报</div></div>
-            <div class="kpi-card"><div class="kpi-ico">🔪</div><div class="number" id="dashMurders">-</div><div class="label">今日击杀</div></div>
+            <div class="kpi-card"><div class="kpi-ico"></div><div class="number" id="dashGames">-</div><div class="label">活跃房间</div></div>
+            <div class="kpi-card"><div class="kpi-ico"></div><div class="number" id="dashPlayers">-</div><div class="label">在线玩家</div></div>
+            <div class="kpi-card"><div class="kpi-ico"></div><div class="number" id="dashJoins">-</div><div class="label">今日进服</div></div>
+            <div class="kpi-card"><div class="kpi-ico"></div><div class="number" id="dashChats">-</div><div class="label">今日消息</div></div>
+            <div class="kpi-card"><div class="kpi-ico"></div><div class="number" id="dashReports">-</div><div class="label">今日举报</div></div>
+            <div class="kpi-card"><div class="kpi-ico"></div><div class="number" id="dashMurders">-</div><div class="label">今日击杀</div></div>
           </div>
           <div style="display:flex;gap:16px;flex-wrap:wrap;">
             <div class="card" style="flex:2;min-width:320px;">
-              <div class="card-head"><h3>📈 在线玩家趋势</h3><span class="card-desc">近 30 分钟采样</span></div>
+              <div class="card-head"><h3>在线玩家趋势</h3><span class="card-desc">近 30 分钟采样</span></div>
               <div class="card-body"><div id="dashChart" style="display:flex;align-items:flex-end;gap:3px;height:130px;"></div></div>
             </div>
             <div class="card" style="flex:1;min-width:280px;">
-              <div class="card-head"><h3>🔥 热门房间 Top5</h3></div>
+              <div class="card-head"><h3>热门房间 Top5</h3></div>
               <div class="card-body"><div id="dashHotGames" style="font-size:13px;line-height:2.1;"></div></div>
+            </div>
+          </div>
+          <div class="card" id="sysMonCard" style="margin-top:16px;">
+            <div class="card-head"><h3>系统监控</h3><span class="card-desc" id="sysMonHost">-</span><div class="spacer"></div><span class="live-dot"></span><span class="card-desc">每 3 秒刷新</span></div>
+            <div class="card-body">
+              <div class="sysmon-grid">
+                <div class="sysmon-specs" id="sysMonSpecs"></div>
+                <div class="sysmon-live">
+                  <div class="gauge-row" id="sysMonGauges"></div>
+                  <div class="spark-wrap"><div class="spark-legend"><span class="lg lg-cpu">CPU</span><span class="lg lg-mem">内存</span><span class="card-desc">近 3 分钟</span></div><svg id="sysMonSpark" viewBox="0 0 300 80" preserveAspectRatio="none"></svg></div>
+                </div>
+              </div>
+              <div class="sub-section"><div class="sub-title">存储</div></div>
+              <div id="sysMonDisks" class="disk-list"></div>
             </div>
           </div>
         </div>
@@ -195,7 +212,7 @@
           <div class="page-head"><h2>游戏房间</h2><div class="page-desc">实时查看与批量管理所有活跃房间（5 秒自动刷新）</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>🎮 房间列表</h3>
+              <h3>房间列表</h3>
               <div class="spacer" style="flex:1;"></div>
               <label style="display:flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="gamesSelectAll" onchange="toggleSelectAll('games')"> 全选</label>
               <span style="font-size:12px;color:var(--text-muted);" id="gamesSelCount">已选 0 个房间</span>
@@ -218,7 +235,7 @@
           <div class="page-head"><h2>在线玩家</h2><div class="page-desc">实时会话、网络质量与身份标识 · 支持批量踢出/群发</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>👤 会话列表</h3>
+              <h3>会话列表</h3>
               <div class="spacer" style="flex:1;"></div>
               <label style="display:flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="playersSelectAll" onchange="toggleSelectAll('players')"> 全选</label>
               <span style="font-size:12px;color:var(--text-muted);" id="playersSelCount">已选 0 名玩家</span>
@@ -228,7 +245,7 @@
             <div class="card-body" style="padding:0;">
               <div class="table-wrap" style="border:none;border-radius:0;box-shadow:none;max-height:none;">
                 <table>
-                  <thead><tr><th style="width:32px;"></th><th>ID</th><th>玩家名称</th><th>IP</th><th>FID <span class="fid-help" onclick="openModal('fidInfoModal')" title="点击了解 FID">?</span></th><th>好友码</th><th>PUID</th><th>游戏</th><th>端口</th><th>延迟</th><th>平台/版本</th><th>MOD</th><th>状态</th><th>操作</th></tr></thead>
+                  <thead><tr><th style="width:32px;"></th><th>ID</th><th>玩家名称</th><th>IP</th><th>FID <span class="fid-help" onclick="openModal('fidInfoModal')" title="点击了解 FID">?</span></th><th>好友码</th><th>PUID</th><th>游戏</th><th title="玩家连进来的服务器 UDP 端口">连接端口</th><th>延迟</th><th>平台/版本</th><th>MOD</th><th>状态</th><th>操作</th></tr></thead>
                   <tbody id="playersBody"><tr><td colspan="14"><div class="empty-state"><h3>加载中...</h3></div></td></tr></tbody>
                 </table>
               </div>
@@ -240,7 +257,7 @@
         <div id="tab-chat" class="tab-content">
           <div class="page-head"><h2>聊天中心</h2><div class="page-desc">向房间/玩家发送消息（支持 Among Us 富文本），并查看实时聊天记录</div></div>
           <div class="card">
-            <div class="card-head"><h3>💬 发送消息</h3></div>
+            <div class="card-head"><h3>发送消息</h3></div>
             <div class="card-body">
               <div class="chat-bar">
                 <select id="chatGameSelect"><option value="">选择房间...</option></select>
@@ -266,15 +283,16 @@
           </div>
           <div class="card">
             <div class="card-head">
-              <h3>📁 聊天记录</h3><span class="card-desc">实时写入，可开启自动刷新</span>
-              <div class="spacer" style="flex:1;"></div>
-              <select id="chatLogSelect" style="flex:1;min-width:180px;max-width:320px;"><option value="">选择日志文件...</option></select>
-              <button class="btn btn-info btn-sm" onclick="refreshChatLogList()">刷新</button>
-              <button class="btn btn-primary btn-sm" onclick="loadChatLog()">查看</button>
-              <button class="btn btn-warning btn-sm" id="chatAutoRefreshBtn" onclick="toggleChatAutoRefresh()">⏱ 自动刷新:关</button>
+              <h3>聊天记录</h3><span class="file-tag" title="聊天日志保存在服务端程序目录下的 logs/chat/日期.jsonl，每行一条">logs/chat/*.jsonl</span>
+              <div class="spacer"></div>
+              <input type="date" id="chatLogDate" class="ctl-date" onchange="refreshChatLogList()">
+              <select id="chatLogSelect" class="ctl-select" onchange="loadChatLog()"><option value="">全部房间</option></select>
+              <button class="btn btn-sm" onclick="refreshChatLogList(); loadChatLog();">刷新</button>
+              <button class="btn btn-sm" id="chatAutoRefreshBtn" onclick="toggleChatAutoRefresh()">自动刷新：关</button>
             </div>
             <div class="card-body">
-              <div class="chat-box" id="chatLogBox"><div class="empty-state"><p>选择聊天记录查看，开启自动刷新后每 3 秒实时更新</p></div></div>
+              <div class="chat-box" id="chatLogBox"><div class="empty-state"><p>正在加载今天的聊天…</p></div></div>
+              <div class="hint" style="margin-top:8px;">包含玩家聊天、命令、被违禁词拦截的消息、服务器公告和面板发送的消息。按房间筛选时显示该房间当天的全部聊天（含开局前后）。更多筛选请到「日志中心」。</div>
             </div>
           </div>
         </div>
@@ -285,7 +303,7 @@
 
           <div class="card">
             <div class="card-head">
-              <h3>📊 重连统计</h3>
+              <h3>重连统计</h3>
               <div class="spacer" style="flex:1;"></div>
               <button class="btn btn-info btn-sm" onclick="loadReconnectStats()">刷新</button>
             </div>
@@ -296,7 +314,7 @@
 
           <div class="card">
             <div class="card-head">
-              <h3>⏳ 当前等待重连</h3>
+              <h3>当前等待重连</h3>
               <div class="page-desc" style="margin-left:8px;">已掉线、保槽尚未过期的玩家</div>
               <div class="spacer" style="flex:1;"></div>
               <button class="btn btn-info btn-sm" onclick="loadReconnectCurrent()">刷新</button>
@@ -313,7 +331,7 @@
 
           <div class="card">
             <div class="card-head">
-              <h3>🔌 重连事件记录</h3>
+              <h3>重连事件记录</h3>
               <div class="spacer" style="flex:1;"></div>
               <select id="reconnectEventSelect" style="flex:0 0 auto;min-width:140px;"><option value="all">全部事件</option></select>
               <input type="text" id="reconnectSearch" placeholder="搜索玩家/好友码/PUID/IP..." style="flex:1;min-width:160px;max-width:280px;">
@@ -333,10 +351,10 @@
 
         <!-- ===== 行为日志 ===== -->
         <div id="tab-behaviors" class="tab-content">
-          <div class="page-head"><h2>行为日志</h2><div class="page-desc">击杀 / 任务 / 通风 / 会议 / 举报 / 封禁等全量行为事件（最近 500 条）</div></div>
+          <div class="page-head"><h2>对局行为</h2><div class="page-desc">击杀 / 任务 / 通风 / 会议 / 投票 / 举报等对局内动作（最近 500 条）。玩家进出、房间开局结束、聊天请到「日志中心」查看。</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>📜 全量行为事件</h3>
+              <h3>对局行为事件</h3><span class="file-tag" title="保存在服务端程序目录下的 webadmin_player_logs.json">webadmin_player_logs.json</span>
               <div class="spacer" style="flex:1;"></div>
               <select id="behaviorTypeSelect" style="flex:0 0 auto;min-width:140px;"><option value="all">全部类型</option></select>
               <input type="text" id="behaviorSearch" placeholder="搜索玩家/好友码/房间..." style="flex:1;min-width:160px;max-width:280px;">
@@ -357,7 +375,7 @@
         <div id="tab-reports" class="tab-content">
           <div class="page-head"><h2>举报处理</h2><div class="page-desc">玩家在游戏内使用 /report 交互式举报（选择被举报人 + 填写内容），在此处置</div></div>
           <div class="card">
-            <div class="card-head"><h3>📢 玩家举报</h3></div>
+            <div class="card-head"><h3>玩家举报</h3></div>
             <div class="card-body" style="padding:0;">
               <div class="table-wrap" style="border:none;border-radius:0;box-shadow:none;">
                 <table>
@@ -369,39 +387,46 @@
           </div>
         </div>
 
-        <!-- ===== 连接日志 ===== -->
-        <div id="tab-connect" class="tab-content">
-          <div class="page-head"><h2>连接日志</h2><div class="page-desc">玩家进服 / 断线 / 错误事件（按日期文件归档）</div></div>
+        <!-- ===== 日志中心 ===== -->
+        <div id="tab-eventlogs" class="tab-content">
+          <div class="page-head"><h2>日志中心</h2><div class="page-desc">三类日志分开存储：玩家进出、房间记录、聊天记录。每条记录都带当时玩家和房间的完整信息，点击任意一行查看全部字段。</div></div>
+          <div class="seg" id="elSeg">
+            <button class="seg-btn active" data-kind="players" onclick="elSwitch('players')">玩家进出</button>
+            <button class="seg-btn" data-kind="rooms" onclick="elSwitch('rooms')">房间记录</button>
+            <button class="seg-btn" data-kind="chat" onclick="elSwitch('chat')">聊天记录</button>
+          </div>
           <div class="card">
             <div class="card-head">
-              <h3>🔗 连接事件</h3>
-              <div class="spacer" style="flex:1;"></div>
-              <select id="connLogSelect" style="flex:1;min-width:180px;max-width:320px;"><option value="">选择日志文件...</option></select>
-              <button class="btn btn-info btn-sm" onclick="refreshConnLogList()">刷新</button>
-              <button class="btn btn-primary btn-sm" onclick="loadConnLog()">查看</button>
-              <span style="color:var(--text-muted);font-size:12px;">筛选:</span>
-              <button class="btn btn-xs" onclick="loadConnLog('')">全部</button>
-              <button class="btn btn-xs btn-info" onclick="loadConnLog('connect')">连接</button>
-              <button class="btn btn-xs btn-danger" onclick="loadConnLog('disconnect')">断线</button>
-              <button class="btn btn-xs btn-warning" onclick="loadConnLog('error')">错误</button>
+              <h3 id="elTitle">玩家进出</h3><span class="file-tag" id="elFile">logs/players/</span>
+              <div class="spacer"></div>
+              <button class="btn btn-sm" onclick="elDownload()">下载 JSONL</button>
+              <button class="btn btn-sm" id="elAutoBtn" onclick="elToggleAuto()">自动刷新：关</button>
             </div>
-            <div class="card-body" style="padding:0;">
-              <div class="table-wrap" style="border:none;border-radius:0;box-shadow:none;">
-                <table>
-                  <thead><tr><th>时间</th><th>类型</th><th>玩家</th><th>IP</th><th>游戏</th><th>详情</th></tr></thead>
-                  <tbody id="connLogBody"><tr><td colspan="6"><div class="empty-state"><p>选择连接日志查看</p></div></td></tr></tbody>
-                </table>
-              </div>
+            <div class="card-body filter-bar">
+              <div class="form-group"><label>日期</label><select id="elDate"></select></div>
+              <div class="form-group"><label>事件</label><select id="elEvent"></select></div>
+              <div class="form-group"><label>房间码</label><input type="text" id="elRoom" placeholder="如 ABCDEF" style="text-transform:uppercase;"></div>
+              <div class="form-group"><label>玩家</label><input type="text" id="elPlayer" placeholder="名字 / 好友码 / PUID / IP"></div>
+              <div class="form-group" id="elTextGroup"><label>内容包含</label><input type="text" id="elText" placeholder="关键字"></div>
+              <div class="form-group narrow"><label>条数</label><select id="elLimit"><option>100</option><option selected>200</option><option>500</option><option>1000</option></select></div>
+              <div class="form-group narrow"><label>&nbsp;</label><button class="btn btn-primary" onclick="elLoad()">查询</button></div>
+            </div>
+            <div class="table-wrap flush">
+              <table>
+                <thead id="elHead"></thead>
+                <tbody id="elBody"><tr><td><div class="empty-state"><p>加载中…</p></div></td></tr></tbody>
+              </table>
             </div>
           </div>
         </div>
 
+        <!-- 日志详情 -->
         <!-- ===== 对局复盘 ===== -->
         <div id="tab-replays" class="tab-content">
           <div class="page-head"><h2>对局复盘</h2><div class="page-desc">每局结束自动生成：角色分配、击杀链、投票与会议时间线</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>📼 复盘列表</h3>
+              <h3>复盘列表</h3>
               <div class="spacer" style="flex:1;"></div>
               <button class="btn btn-danger btn-xs" onclick="deleteAllReplays()">清空复盘</button>
             </div>
@@ -422,7 +447,7 @@
           <div class="page-head"><h2>战绩统计</h2><div class="page-desc">每位玩家的历史对局数据聚合（上限 5000 条）</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>🏆 玩家战绩</h3>
+              <h3>玩家战绩</h3>
               <div class="spacer" style="flex:1;"></div>
               <input type="text" id="statsSearch" placeholder="搜索好友码/玩家名..." style="flex:1;min-width:160px;max-width:280px;">
               <button class="btn btn-info btn-sm" onclick="renderStats()">查询</button>
@@ -444,7 +469,7 @@
           <div class="page-head"><h2>在线时长</h2><div class="page-desc">玩家的首次加入、最近登录与累计游玩时长</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>⏱ 时长统计</h3>
+              <h3>时长统计</h3>
               <div class="spacer" style="flex:1;"></div>
               <button class="btn btn-danger btn-xs" onclick="clearPlayerTimes()">清空全部记录</button>
             </div>
@@ -464,7 +489,7 @@
           <div class="page-head"><h2>玩家足迹</h2><div class="page-desc">进服历史、会话时长与常用 IP 档案</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>🧭 足迹档案</h3>
+              <h3>足迹档案</h3>
               <div class="spacer" style="flex:1;"></div>
               <input type="text" id="footprintSearch" placeholder="搜索好友码/玩家名/PUID/IP..." style="flex:1;min-width:160px;max-width:280px;">
               <button class="btn btn-info btn-sm" onclick="loadFootprints()">查询</button>
@@ -487,7 +512,7 @@
           <div class="page-head"><h2>封禁名单</h2><div class="page-desc">按名称 / PUID / 好友码 / FID / IP 生效的封禁规则</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>🚫 封禁列表</h3>
+              <h3>封禁列表</h3><span class="file-tag" title="保存在服务端程序目录下的 webadmin_bans.json">webadmin_bans.json</span><span class="card-desc">添加、解除立即保存</span>
               <div class="spacer" style="flex:1;"></div>
               <button class="btn btn-primary btn-sm" onclick="showAddBanModal()">+ 添加封禁</button>
             </div>
@@ -507,7 +532,7 @@
           <div class="page-head"><h2>定时任务</h2><div class="page-desc">按间隔或每日固定时间自动执行面板操作（发消息 / 清理数据）</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>⏰ 任务列表</h3><span class="card-desc">调度器每 30 秒检查一次到期任务</span>
+              <h3>任务列表</h3><span class="file-tag" title="保存在服务端程序目录下的 webadmin_schedule.json">webadmin_schedule.json</span><span class="card-desc">调度器每 30 秒检查一次到期任务；新建、启停、删除立即保存</span>
               <div class="spacer" style="flex:1;"></div>
               <button class="btn btn-primary btn-sm" onclick="openScheduleModal()">+ 新建任务</button>
             </div>
@@ -519,27 +544,30 @@
 
         <!-- ===== 欢迎语 ===== -->
         <div id="tab-welcome" class="tab-content">
-          <div class="page-head"><h2>欢迎语</h2><div class="page-desc">玩家加入房间时自动私信，多条模板轮流发送</div></div>
+          <div class="page-head"><h2>欢迎语</h2><div class="page-desc">玩家进入大厅时自动发送一条只有他自己能看到的私信</div></div>
           <div class="card">
-            <div class="card-head"><h3>👋 欢迎语模板</h3></div>
+            <div class="card-head"><h3>欢迎语模板</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_welcome.json">webadmin_welcome.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveWelcomeSettings()">保存全部</button></div>
             <div class="card-body">
-              <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;line-height:1.8;">
-                占位符：<code>{PLAYER_NAME}</code> 玩家名（旧别名 <code>{Name}</code> 兼容）、<code>{Room}</code> 房间码、<code>{LAST_LOGIN_TIME}</code> 上次登录、<code>{TIME_SINCE_LAST_LOGIN}</code> 距上次登录、<code>{PLAY_TIME}</code> 累计游玩、<code>{HITOKOTO}</code> 一言（随机一句话）、<code>{HITOKOTO_FROM}</code> 一言出处。
-                支持 Among Us 富文本：<code>&lt;color=#FFD700&gt;欢迎&lt;/color&gt;</code>、<code>&lt;size=150%&gt;大字&lt;/size&gt;</code> 等。
+              <div class="card-note">
+                可用占位符：<code>{PLAYER_NAME}</code> 玩家名（旧写法 <code>{Name}</code> 也有效）、<code>{Room}</code> 房间码、<code>{LAST_LOGIN_TIME}</code> 上次登录时间、<code>{TIME_SINCE_LAST_LOGIN}</code> 距上次登录多久、<code>{PLAY_TIME}</code> 累计游玩时长、<code>{HITOKOTO}</code> 一言、<code>{HITOKOTO_FROM}</code> 一言出处。
+                支持 Among Us 富文本，例如 <code>&lt;color=#FFD700&gt;欢迎&lt;/color&gt;</code>、<code>&lt;size=150%&gt;大字&lt;/size&gt;</code>。
               </div>
               <div class="form-row">
-                <div class="form-group"><label>启用</label><select id="welcomeEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>进房后延迟（秒，0~30）</label><input type="number" id="welcomeDelay" min="0" max="30" step="1" value="3"></div>
-                <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveWelcomeSettings()">保存</button></div>
+                <div class="form-group"><label>启用欢迎语</label><select id="welcomeEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">开启后，玩家每次进入大厅都会收到欢迎私信；关闭则完全不发送。</div></div>
+                <div class="form-group"><label>进房后延迟（秒）</label><input type="number" id="welcomeDelay" min="0" max="30" step="1" value="3"><div class="hint">角色生成后等待多少秒再发送，范围 0~30。发得太早容易被客户端的系统消息冲掉，建议 2~5 秒。</div></div>
               </div>
-              <div class="form-group" style="margin-top:10px;">
-                <label>新玩家欢迎语（第一次来本服的玩家使用；留空则与下方列表共用）</label>
+              <div class="form-group">
+                <label>新玩家欢迎语</label>
                 <textarea id="welcomeNewPlayerMsg" class="rich-input" rows="2" placeholder="&lt;color=#FF0000&gt;欢迎&lt;/color&gt;{PLAYER_NAME}加入本服务器！"></textarea>
+                <div class="hint">第一次来本服务器的玩家收到这一条。留空时，新玩家也从下面的列表里取。</div>
               </div>
-              <div style="font-size:12px;color:var(--text-muted);margin:6px 0 12px;">修改新玩家欢迎语后点上方「保存」生效。下方列表是老玩家的欢迎语（多条轮流发送）。</div>
+              <div class="sub-section">
+                <div class="sub-title">老玩家欢迎语列表</div>
+                <div class="hint">多条时轮流发送。「添加」和每条后面的「删除」会立即写入 webadmin_welcome.json，不需要再点「保存全部」。</div>
+              </div>
               <div class="rich-bar" data-for="newWelcomeMsg">
-                <span class="rich-label">🎨 富文本</span>
-                <button class="btn btn-xs rich-btn" onclick="openColorPicker('newWelcomeMsg')">🅰 颜色</button>
+                <span class="rich-label">富文本</span>
+                <button class="btn btn-xs rich-btn" onclick="openColorPicker('newWelcomeMsg')">颜色</button>
                 <select class="rich-size" onchange="if(this.value){insertSizeTag('newWelcomeMsg', this.value); this.selectedIndex=0;}">
                   <option value="">大小</option>
                   <option value="60%">60% 小</option><option value="80%">80%</option><option value="100%">100% 标准</option><option value="150%">150% 大</option><option value="200%">200% 特大</option>
@@ -548,60 +576,53 @@
                 <button class="btn btn-xs rich-btn" onclick="wrapTag('newWelcomeMsg','i')"><i>I</i></button>
                 <button class="btn btn-xs rich-btn" onclick="wrapTag('newWelcomeMsg','u')"><u>U</u></button>
                 <button class="btn btn-xs rich-btn" onclick="wrapTag('newWelcomeMsg','s')"><s>S</s></button>
-                <button class="btn btn-xs rich-btn" onclick="insertTag('newWelcomeMsg','br')">⏎</button>
-                <button class="btn btn-xs rich-btn" onclick="openRichHelp('newWelcomeMsg')">ℹ️</button>
+                <button class="btn btn-xs rich-btn" onclick="insertTag('newWelcomeMsg','br')">换行</button>
+                <button class="btn btn-xs rich-btn" onclick="openRichHelp('newWelcomeMsg')">说明</button>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin:12px 0;">
-                <textarea id="newWelcomeMsg" class="rich-input" rows="3" placeholder="欢迎 {PLAYER_NAME} 加入 {Room} 房间！" style="flex:1;min-width:240px;"></textarea>
-                <button class="btn btn-primary btn-sm" onclick="addWelcomeMsg()">+ 添加</button>
+              <div class="inline-add">
+                <textarea id="newWelcomeMsg" class="rich-input" rows="3" placeholder="欢迎 {PLAYER_NAME} 加入 {Room} 房间！"></textarea>
+                <button class="btn btn-sm" onclick="addWelcomeMsg()">添加到列表</button>
               </div>
-              <div id="welcomeMsgsBox" style="display:flex;flex-direction:column;gap:6px;"></div>
+              <div id="welcomeMsgsBox" class="list-box"></div>
             </div>
           </div>
           <div class="card">
-            <div class="card-head"><h3>🍾 一言（每小时的漂流瓶）</h3></div>
+            <div class="card-head"><h3>一言（全服共用的随机一句话）</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_hitokoto.json">webadmin_hitokoto.json</span><div class="spacer"></div><button class="btn btn-sm" onclick="refreshHitokoto()">立即换一句</button><button class="btn btn-primary btn-sm save-all" onclick="saveHitokoto()">保存全部</button></div>
             <div class="card-body">
-              <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;line-height:1.8;">
-                全服共用一句「当前一言」，按间隔自动从接口刷新；每次发欢迎语时按概率改用一条自定义一言。
-                欢迎语里写 <code>{HITOKOTO}</code> 句子、<code>{HITOKOTO_FROM}</code> 出处（旧写法 <code>&lt;YY&gt;</code> / <code>&lt;ZZ&gt;</code> 同样有效）；没写的话可以自动加在末尾。
+              <div class="card-note">
+                全服共用一句「当前一言」，按刷新间隔自动从接口获取；每次发欢迎语时，会按概率改用一条你自己写的一言。
+                在欢迎语里写 <code>{HITOKOTO}</code>（句子）和 <code>{HITOKOTO_FROM}</code>（出处），旧写法 <code>&lt;YY&gt;</code> / <code>&lt;ZZ&gt;</code> 同样有效。
               </div>
-              <div id="hitokotoCurrent" style="background:var(--bg-tertiary);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 12px;font-size:13px;margin-bottom:12px;white-space:pre-wrap;word-break:break-word;">加载中…</div>
+              <div class="kv-box" id="hitokotoCurrent">加载中…</div>
               <div class="form-row">
-                <div class="form-group"><label>一言</label><select id="hitokotoEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>刷新间隔（秒，≥60）</label><input type="number" id="hitokotoInterval" min="60" step="60" value="3600"></div>
-                <div class="form-group"><label>自定义一言概率（%）</label><input type="number" id="hitokotoChance" min="0" max="100" step="1" value="5"></div>
-                <div class="form-group"><label>欢迎语没写占位符时</label><select id="hitokotoAppend"><option value="true">自动加在末尾</option><option value="false">不加</option></select></div>
+                <div class="form-group"><label>启用一言</label><select id="hitokotoEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">关闭后占位符会替换为空，也不再联网获取。</div></div>
+                <div class="form-group"><label>刷新间隔（秒）</label><input type="number" id="hitokotoInterval" min="60" step="60" value="3600"><div class="hint">多久从接口换一句，最少 60 秒。默认 3600 = 每小时一句。</div></div>
+                <div class="form-group"><label>自定义一言概率（%）</label><input type="number" id="hitokotoChance" min="0" max="100" step="1" value="5"><div class="hint">每次发欢迎语时，有多大概率改用下方的自定义一言。0 = 从不，100 = 总是。</div></div>
+                <div class="form-group"><label>欢迎语没写占位符时</label><select id="hitokotoAppend"><option value="true">自动加在末尾</option><option value="false">不加</option></select><div class="hint">欢迎语里没有 {HITOKOTO} 时，是否把一言自动附加在消息末尾。</div></div>
               </div>
-              <div class="form-group">
-                <label>一言接口（留空 = 默认 https://v1.hitokoto.cn/）</label>
-                <input type="text" id="hitokotoUrl" placeholder="https://v1.hitokoto.cn/">
-              </div>
-              <div class="form-group">
-                <label>自定义一言（一行一条，格式：<code>句子|出处</code>，出处可省略）</label>
-                <textarea id="hitokotoCustom" rows="6" placeholder="这是一条自定义一言|自定义"></textarea>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button class="btn btn-primary" onclick="saveHitokoto()">保存</button>
-                <button class="btn" onclick="refreshHitokoto()">立即换一句</button>
-              </div>
+              <div class="form-group"><label>一言接口地址</label><input type="text" id="hitokotoUrl" placeholder="https://v1.hitokoto.cn/"><div class="hint">返回 hitokoto 格式 JSON 的接口。留空使用默认 https://v1.hitokoto.cn/。</div></div>
+              <div class="form-group"><label>自定义一言</label><textarea id="hitokotoCustom" rows="6" placeholder="这是一条自定义一言|自定义"></textarea><div class="hint">一行一条，格式为 <code>句子|出处</code>，出处可以省略。</div></div>
             </div>
           </div>
         </div>
 
         <!-- ===== 定时广播 ===== -->
         <div id="tab-broadcast" class="tab-content">
-          <div class="page-head"><h2>定时广播</h2><div class="page-desc">按设定间隔向所有房间轮流发送公告（显示为"公告"消息）</div></div>
+          <div class="page-head"><h2>定时广播</h2><div class="page-desc">按固定间隔向所有房间轮流发送公告（游戏内显示为「公告」消息）</div></div>
           <div class="card">
-            <div class="card-head"><h3>📣 广播设置</h3></div>
+            <div class="card-head"><h3>广播设置</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_broadcast.json">webadmin_broadcast.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveBroadcastSettings()">保存全部</button></div>
             <div class="card-body">
               <div class="form-row">
-                <div class="form-group"><label>启用</label><select id="bcEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>间隔（分钟）</label><input type="number" id="bcInterval" min="1" max="1440" value="30"></div>
-                <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveBroadcastSettings()">保存</button></div>
+                <div class="form-group"><label>启用定时广播</label><select id="bcEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">开启后按间隔把下方列表中的消息依次发到每个房间。</div></div>
+                <div class="form-group"><label>广播间隔（分钟）</label><input type="number" id="bcInterval" min="1" max="1440" value="30"><div class="hint">两次广播之间相隔多少分钟，范围 1~1440。每次只发列表中的下一条。</div></div>
+              </div>
+              <div class="sub-section">
+                <div class="sub-title">广播内容列表</div>
+                <div class="hint">「添加」和「删除」立即写入 webadmin_broadcast.json；「立即广播」只发送一次，不加入列表。</div>
               </div>
               <div class="rich-bar" data-for="newBcMsg">
-                <span class="rich-label">🎨 富文本</span>
-                <button class="btn btn-xs rich-btn" onclick="openColorPicker('newBcMsg')">🅰 颜色</button>
+                <span class="rich-label">富文本</span>
+                <button class="btn btn-xs rich-btn" onclick="openColorPicker('newBcMsg')">颜色</button>
                 <select class="rich-size" onchange="if(this.value){insertSizeTag('newBcMsg', this.value); this.selectedIndex=0;}">
                   <option value="">大小</option>
                   <option value="60%">60% 小</option><option value="80%">80%</option><option value="100%">100% 标准</option><option value="150%">150% 大</option><option value="200%">200% 特大</option>
@@ -610,51 +631,49 @@
                 <button class="btn btn-xs rich-btn" onclick="wrapTag('newBcMsg','i')"><i>I</i></button>
                 <button class="btn btn-xs rich-btn" onclick="wrapTag('newBcMsg','u')"><u>U</u></button>
                 <button class="btn btn-xs rich-btn" onclick="wrapTag('newBcMsg','s')"><s>S</s></button>
-                <button class="btn btn-xs rich-btn" onclick="insertTag('newBcMsg','br')">⏎</button>
-                <button class="btn btn-xs rich-btn" onclick="openRichHelp('newBcMsg')">ℹ️</button>
+                <button class="btn btn-xs rich-btn" onclick="insertTag('newBcMsg','br')">换行</button>
+                <button class="btn btn-xs rich-btn" onclick="openRichHelp('newBcMsg')">说明</button>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin:12px 0;">
-                <textarea id="newBcMsg" class="rich-input" placeholder="输入广播内容...（支持 Among Us 富文本）" style="flex:1;min-width:240px;"></textarea>
-                <div style="display:flex;flex-direction:column;gap:6px;">
-                  <button class="btn btn-primary btn-sm" onclick="addBroadcastMsg()">+ 添加</button>
-                  <button class="btn btn-warning btn-sm" onclick="broadcastNow()">📣 立即广播</button>
+              <div class="inline-add">
+                <textarea id="newBcMsg" class="rich-input" placeholder="输入广播内容（支持 Among Us 富文本）"></textarea>
+                <div class="inline-add-actions">
+                  <button class="btn btn-sm" onclick="addBroadcastMsg()">添加到列表</button>
+                  <button class="btn btn-sm" onclick="broadcastNow()">立即广播一次</button>
                 </div>
               </div>
-              <div id="bcMsgsBox" style="display:flex;flex-direction:column;gap:6px;"></div>
+              <div id="bcMsgsBox" class="list-box"></div>
             </div>
           </div>
         </div>
 
         <!-- ===== 违禁词过滤 ===== -->
         <div id="tab-filter" class="tab-content">
-          <div class="page-head"><h2>违禁词过滤</h2><div class="page-desc">聊天内容过滤、屏蔽提示与累计自动禁言</div></div>
+          <div class="page-head"><h2>违禁词过滤</h2><div class="page-desc">屏蔽含违禁词的聊天、私信提示发送者，并可累计自动禁言</div></div>
           <div class="card">
-            <div class="card-head"><h3>🧹 过滤设置</h3></div>
+            <div class="card-head"><h3>过滤设置</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_filter.json">webadmin_filter.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveFilterSettings(true)">保存全部</button></div>
             <div class="card-body">
               <div class="form-row">
-                <div class="form-group"><label>启用</label><select id="filterEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group" style="flex:2;"><label>屏蔽提示语</label><input type="text" id="filterTip" placeholder="你的消息包含违禁词，已被系统屏蔽。"></div>
-                <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveFilterSettings()">保存</button></div>
+                <div class="form-group"><label>启用过滤</label><select id="filterEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">开启后，含有下方任意违禁词的聊天会被拦截，其他玩家看不到。</div></div>
+                <div class="form-group grow-2"><label>屏蔽提示语</label><input type="text" id="filterTip" placeholder="你的消息包含违禁词，已被系统屏蔽。"><div class="hint">消息被拦截时私信给发送者的提示。留空则不提示。</div></div>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0;">
-                <input type="text" id="newFilterWord" placeholder="输入违禁词..." style="flex:1;min-width:160px;">
-                <button class="btn btn-primary btn-sm" onclick="addFilterWord()">+ 添加</button>
+              <div class="form-row">
+                <div class="form-group"><label>累计自动禁言</label><select id="filterAutoMute"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">同一玩家触发违禁词达到次数后自动禁言，禁言期间他的所有消息都会被拦截。</div></div>
+                <div class="form-group"><label>触发次数</label><input type="number" id="filterViolationLimit" min="1" max="50" value="3"><div class="hint">累计触发多少次后禁言，范围 1~50。</div></div>
+                <div class="form-group"><label>禁言时长（分钟）</label><input type="number" id="filterMuteMinutes" min="1" max="1440" value="10"><div class="hint">每次自动禁言持续多久，范围 1~1440。</div></div>
               </div>
-              <div id="filterWordsBox" style="display:flex;flex-wrap:wrap;gap:6px;"></div>
-              <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border);">
-                <div style="font-size:13px;font-weight:600;margin-bottom:8px;">⏱ 累计自动禁言</div>
-                <div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">同一玩家触发违禁词达到次数后自动禁言，期间所有消息被屏蔽。</div>
-                <div class="form-row">
-                  <div class="form-group"><label>启用自动禁言</label><select id="filterAutoMute"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                  <div class="form-group"><label>触发次数</label><input type="number" id="filterViolationLimit" min="1" max="50" value="3"></div>
-                  <div class="form-group"><label>禁言时长（分钟）</label><input type="number" id="filterMuteMinutes" min="1" max="1440" value="10"></div>
-                  <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveFilterSettings(true)">保存禁言设置</button></div>
-                </div>
+              <div class="sub-section">
+                <div class="sub-title">违禁词列表</div>
+                <div class="hint">不区分大小写，消息中包含即命中。「添加」和点击词条删除会立即写入 webadmin_filter.json。</div>
               </div>
+              <div class="inline-add">
+                <input type="text" id="newFilterWord" placeholder="输入违禁词">
+                <button class="btn btn-sm" onclick="addFilterWord()">添加到列表</button>
+              </div>
+              <div id="filterWordsBox" class="chip-box"></div>
             </div>
           </div>
           <div class="card">
-            <div class="card-head"><h3>📊 触发统计</h3><span class="card-desc">玩家好友代码 + 违禁词 + 次数</span><div class="spacer" style="flex:1;"></div><button class="btn btn-ghost btn-sm" onclick="clearFilterStats()">🗑 清空统计</button></div>
+            <div class="card-head"><h3>触发统计</h3><span class="file-tag" title="保存在服务端程序目录下的 webadmin_filterstats.json">webadmin_filterstats.json</span><span class="card-desc">每位玩家触发了哪些词、多少次</span><div class="spacer" style="flex:1;"></div><button class="btn btn-ghost btn-sm" onclick="clearFilterStats()">🗑 清空统计</button></div>
             <div class="card-body" style="padding:0;">
               <div style="max-height:360px;overflow:auto;">
                 <table class="data-table"><thead><tr><th>好友代码</th><th>玩家名</th><th>违禁词</th><th>次数</th><th>最后触发</th><th></th></tr></thead><tbody id="filterStatsBody"><tr><td colspan="6" class="empty">加载中...</td></tr></tbody></table>
@@ -665,24 +684,28 @@
 
         <!-- ===== 称号系统 ===== -->
         <div id="tab-titles" class="tab-content">
-          <div class="page-head"><h2>称号系统</h2><div class="page-desc">为玩家名字附加富文本称号（游戏内可用 /title help 查询）</div></div>
+          <div class="page-head"><h2>称号系统</h2><div class="page-desc">给玩家名字加上富文本称号（玩家在游戏内可用 /title help 查看用法）</div></div>
           <div class="card">
-            <div class="card-head"><h3>🎖 称号管理</h3></div>
+            <div class="card-head"><h3>称号管理</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_titles.json">webadmin_titles.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveTitleSettings()">保存全部</button></div>
             <div class="card-body">
               <div class="form-row">
-                <div class="form-group"><label>启用称号</label><select id="titleEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>称号带 []</label><select id="titleBrackets"><option value="true">带</option><option value="false">不带</option></select></div>
-                <div class="form-group"><label>默认位置</label><select id="titlePosition"><option value="left">名字前</option><option value="right">名字后</option></select></div>
-                <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveTitleSettings()">保存</button></div>
+                <div class="form-group"><label>启用称号</label><select id="titleEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">关闭后所有称号都不显示，已分配的数据保留。</div></div>
+                <div class="form-group"><label>称号带方括号</label><select id="titleBrackets"><option value="true">带 [ ]</option><option value="false">不带</option></select><div class="hint">显示为 [VIP]名字 还是 VIP名字。</div></div>
+                <div class="form-group"><label>默认位置</label><select id="titlePosition"><option value="left">名字前</option><option value="right">名字后</option></select><div class="hint">称号放在玩家名字的前面还是后面。</div></div>
               </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin:12px 0;padding-top:12px;border-top:1px solid var(--border);">
+              <div class="sub-section">
+                <div class="sub-title">称号库</div>
+                <div class="hint">名称是玩家选择时用的短名，HTML 是实际显示的富文本。添加、删除立即生效。</div>
+              </div>
+              <div class="inline-add">
                 <input type="text" id="newTitleName" placeholder="称号名称，如 VIP" style="flex:1;min-width:120px;">
                 <input type="text" id="newTitleHtml" placeholder="HTML 格式，如 <color=#FFD700>VIP</color>" style="flex:2;min-width:220px;font-family:var(--mono);">
-                <button class="btn btn-primary btn-sm" onclick="addTitle()">+ 添加称号</button>
+                <button class="btn btn-sm" onclick="addTitle()">添加称号</button>
               </div>
               <div id="titlesBox" style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px;"></div>
               <div style="padding-top:12px;border-top:1px solid var(--border);">
-                <div style="font-size:13px;font-weight:600;margin-bottom:8px;">🎯 分配称号给玩家</div>
+                <div class="sub-title">分配称号给玩家</div>
+                <div class="hint" style="margin-bottom:8px;">按好友码分配，玩家换房间、重进后仍然保留。设置、清除立即生效。</div>
                 <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:flex-start;margin-bottom:10px;">
                   <input type="text" id="titlePlayerFc" placeholder="玩家好友码，如 Name#1234" style="flex:1;min-width:150px;">
                   <select id="titlePlayerSelect" style="flex:1;min-width:130px;"><option value="">选择称号...</option></select>
@@ -702,15 +725,12 @@
         <div id="tab-codes" class="tab-content">
           <div class="page-head"><h2>房间码池</h2><div class="page-desc">玩家建房时从此池随机分配自定义房间码，房间销毁后自动回收</div></div>
           <div class="card">
-            <div class="card-head">
-              <h3>🚪 自定义房间码</h3>
-              <div class="spacer" style="flex:1;"></div>
-              <label style="display:flex;align-items:center;gap:6px;font-size:13px;"><input type="checkbox" id="codesEnabled" onchange="updateCodesSettings()"> 启用</label>
-            </div>
+            <div class="card-head"><h3>自定义房间码</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_codes.json">webadmin_codes.json</span><div class="spacer"></div><label class="switch-label"><input type="checkbox" id="codesEnabled"> 启用房间码池</label><button class="btn btn-primary btn-sm save-all" onclick="updateCodesSettings()">保存全部</button></div>
             <div class="card-body">
+              <div class="card-note">启用后，玩家建房时优先从池中随机分配一个空闲的房间码，房间关闭后自动回收；池里没有空闲码时按游戏默认规则生成。勾选「启用房间码池」后点「保存全部」生效；添加、删除房间码立即生效。</div>
               <div class="chat-bar">
                 <input type="text" id="newCodeInput" placeholder="4或6位字母 A-Z，如 AB12CD" style="flex:1;min-width:180px;text-transform:uppercase;">
-                <button class="btn btn-primary btn-sm" onclick="addGameCode()">+ 添加</button>
+                <button class="btn btn-sm" onclick="addGameCode()">添加房间码</button>
               </div>
               <div class="table-wrap">
                 <table>
@@ -727,7 +747,7 @@
           <div class="page-head"><h2>AI 助手</h2><div class="page-desc">对话问答 · 数据分析 · Agent 自动操作面板</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>🤖 对话</h3>
+              <h3>对话</h3>
               <div class="spacer" style="flex:1;"></div>
               <label id="aiAgentWrap" style="display:flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;background:var(--bg-tertiary);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 10px;">
                 <input type="checkbox" id="aiAgentEnabled" onchange="toggleAgentMode()"> 🤖 Agent 模式
@@ -803,7 +823,7 @@
           <div class="page-head"><h2>AI 聊天记录</h2><div class="page-desc">面板 AI / Agent 任务 / 游戏内 /aichat 三类对话，支持分类与筛选（最多显示 100 条）</div></div>
           <div class="card">
             <div class="card-head">
-              <h3>🗂 对话记录</h3>
+              <h3>对话记录</h3>
               <div class="spacer" style="flex:1;"></div>
               <select id="aiChatSource" onchange="loadAiChats()" style="min-width:110px;">
                 <option value="">全部来源</option>
@@ -840,66 +860,53 @@
 
         <!-- ===== AI 设置 ===== -->
         <div id="tab-aisettings" class="tab-content">
-          <div class="page-head"><h2>AI 设置</h2><div class="page-desc">游戏内 AI 与面板 AI 的模型端点配置</div></div>
+          <div class="page-head"><h2>AI 设置</h2><div class="page-desc">游戏内 /aichat 与面板 AI 助手的模型、上下文、频率限制和接口配置</div></div>
           <div class="card">
-            <div class="card-head"><h3>🧠 基础设置</h3></div>
+            <div class="card-head"><h3>AI 配置</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_ai.json">webadmin_ai.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveAiSettings()">保存全部</button></div>
             <div class="card-body">
+              <div class="card-note">本卡片的全部设置一起保存到 webadmin_ai.json。开源版不内置任何 API Key：请在下方填写自己的 Key，或在 config.json 的 <code>WebAdmin:AiApiKey</code> 里设置；都没有时 AI 功能不可用。</div>
+
+              <div class="sub-section"><div class="sub-title">基础</div></div>
               <div class="form-row">
-                <div class="form-group"><label>游戏内 AI 聊天</label><select id="aiInGameEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>默认模型（未单独设置时使用）</label><input type="text" id="aiModel" placeholder="glm-4.7-flash"></div>
-                <div class="form-group"><label>面板上下文条数</label><input type="number" id="aiMaxContext" min="0" max="100" value="20"></div>
-                <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveAiSettings()">保存</button></div>
+                <div class="form-group"><label>游戏内 AI 聊天</label><select id="aiInGameEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">允许玩家在游戏里用 /aichat 和 AI 对话。关闭后命令会提示未开启。</div></div>
+                <div class="form-group"><label>默认模型</label><input type="text" id="aiModel" placeholder="glm-4.7-flash"><div class="hint">下方面板端点、游戏端点没有单独填写模型名时使用这个模型。</div></div>
+                <div class="form-group"><label>面板上下文条数</label><input type="number" id="aiMaxContext" min="0" max="100" value="20"><div class="hint">面板 AI 助手记住最近多少条消息（你的问题和 AI 回复各算一条）。0 = 不带上下文。</div></div>
               </div>
-              <div class="form-group" style="margin-top:10px;"><label>System Prompt</label><textarea id="aiSystemPrompt" rows="3" placeholder="AI 的系统提示词..."></textarea></div>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h3>🧠 上下文与游戏内输出</h3><span class="card-desc">上下文条数 = 记住最近多少条消息（你的问题和 AI 的回复各算一条），0 = 不带上下文</span></div>
-            <div class="card-body">
+              <div class="form-group"><label>系统提示词（System Prompt）</label><textarea id="aiSystemPrompt" rows="3" placeholder="AI 的系统提示词..."></textarea><div class="hint">AI 每次回答前都会先读到这段话，用来规定角色、语气和回答范围。</div></div>
+
+              <div class="sub-section"><div class="sub-title">游戏内上下文与输出</div></div>
               <div class="form-row">
-                <div class="form-group"><label>游戏内上下文条数（每位玩家）</label><input type="number" id="aiGameMaxContext" min="0" max="100" value="20"></div>
-                <div class="form-group"><label>游戏内闲置自动清空（分钟）</label><input type="number" id="aiGameCtxIdle" min="0" max="1440" value="30"><div style="font-size:11px;color:var(--text-muted);">玩家隔这么久没再 /aichat 就当作新话题；0 = 不自动清空</div></div>
-                <div class="form-group"><label>游戏内富文本输出</label><select id="aiGameRichText"><option value="true">开启</option><option value="false">关闭（纯文本）</option></select><div style="font-size:11px;color:var(--text-muted);">AI 用 Among Us 聊天支持的加粗/斜体/放大缩小/颜色/字重排版回复</div></div>
-                <div class="form-group"><label>游戏内联网搜索</label><select id="aiGameWebSearch"><option value="true">开启</option><option value="false">关闭</option></select><div style="font-size:11px;color:var(--text-muted);">同时受下方"联网搜索"总开关控制</div></div>
-                <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveAiSettings()">保存</button></div>
+                <div class="form-group"><label>游戏内上下文条数</label><input type="number" id="aiGameMaxContext" min="0" max="100" value="20"><div class="hint">每位玩家单独保存，记住最近多少条消息。0 = 每次都是新对话。</div></div>
+                <div class="form-group"><label>闲置自动清空（分钟）</label><input type="number" id="aiGameCtxIdle" min="0" max="1440" value="30"><div class="hint">玩家隔这么久没再用 /aichat，就当作新话题清空上下文。0 = 不自动清空。</div></div>
+                <div class="form-group"><label>富文本回复</label><select id="aiGameRichText"><option value="true">开启</option><option value="false">关闭（纯文本）</option></select><div class="hint">AI 用 Among Us 聊天支持的颜色、粗细、大小排版回复。</div></div>
+                <div class="form-group"><label>游戏内联网搜索</label><select id="aiGameWebSearch"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">游戏内回答是否允许联网，同时受下方「联网搜索总开关」限制。</div></div>
               </div>
-              <div style="font-size:12px;color:var(--text-muted);line-height:1.7;">面板上下文按面板账号分开保存，普通对话与 Agent 任务互不干扰；玩家可在游戏里发送 /aichat clear 清空自己的上下文。上下文只保存在内存中，服务端重启后清空。</div>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h3>⏱ AI 使用频率限制</h3><span class="card-desc">滑动窗口：窗口秒数内最多 N 轮对话，超出即提示"发送太快了，请稍后再试"（不告知剩余等待时间）</span></div>
-            <div class="card-body">
+              <div class="hint">上下文只保存在内存里，服务端重启后清空；玩家可以在游戏里发送 /aichat clear 清空自己的上下文。</div>
+
+              <div class="sub-section"><div class="sub-title">频率限制</div><div class="hint">滑动窗口：窗口秒数内最多 N 轮对话，超出时提示「发送太快了，请稍后再试」。管理员不受面板轮数限制。</div></div>
               <div class="form-row">
-                <div class="form-group"><label>游戏内 /aichat 窗口（秒）</label><input type="number" id="aiLimInGameSec" min="10" max="86400" value="60"></div>
-                <div class="form-group"><label>游戏内轮数</label><input type="number" id="aiLimInGameRounds" min="1" max="100" value="5"></div>
-                <div class="form-group"><label>面板非管理员窗口（秒）</label><input type="number" id="aiLimPanelSec" min="10" max="86400" value="100"></div>
-                <div class="form-group"><label>面板非管理员轮数</label><input type="number" id="aiLimPanelRounds" min="1" max="100" value="2"></div>
-                <div class="form-group"><label>联网搜索（总开关）</label><select id="aiWebSearch"><option value="true">开启</option><option value="false">关闭</option></select><div style="font-size:11px;color:var(--text-muted);">开启=按需搜索：先判断是否需要联网（攻略/时效/事实类才搜），闲聊与身份问题不搜；关闭=永不联网</div></div>
+                <div class="form-group"><label>游戏内窗口（秒）</label><input type="number" id="aiLimInGameSec" min="10" max="86400" value="60"><div class="hint">每位玩家的统计窗口长度，范围 10~86400。</div></div>
+                <div class="form-group"><label>游戏内轮数</label><input type="number" id="aiLimInGameRounds" min="1" max="100" value="5"><div class="hint">窗口内每位玩家最多发起几次 /aichat。</div></div>
+                <div class="form-group"><label>面板非管理员窗口（秒）</label><input type="number" id="aiLimPanelSec" min="10" max="86400" value="100"><div class="hint">普通面板账号的统计窗口长度。</div></div>
+                <div class="form-group"><label>面板非管理员轮数</label><input type="number" id="aiLimPanelRounds" min="1" max="100" value="2"><div class="hint">例：100 秒 2 轮 = 第 3 条在 100 秒内会被拒绝。</div></div>
+                <div class="form-group"><label>联网搜索总开关</label><select id="aiWebSearch"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">开启 = 按需搜索（攻略、时效、事实类问题才联网）；关闭 = 永不联网。</div></div>
               </div>
-              <div style="font-size:12px;color:var(--text-muted);line-height:1.7;">示例：面板 100 秒 2 轮 = 非 Admin 用户 100 秒内发第 3 条会被拒绝。管理员不受面板轮数限制；设置保存在 webadmin_ai.json。</div>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h3>🖥 面板 AI 端点（自定义 API）</h3><span class="card-desc">开源版不内置 Key，需自行配置</span></div>
-            <div class="card-body">
+
+              <div class="sub-section"><div class="sub-title">面板 AI 接口</div><div class="hint">面板「AI 助手」页使用。</div></div>
               <div class="form-row">
-                <div class="form-group"><label>API Key</label><input type="text" id="aiPanelKey" placeholder="必填：你的 API Key" style="font-family:var(--mono);"></div>
-                <div class="form-group"><label>接口地址（Base URL）</label><input type="text" id="aiPanelBaseUrl" placeholder="如 https://api.openai.com/v1" style="font-family:var(--mono);"></div>
-                <div class="form-group"><label>格式</label><select id="aiPanelFormat"><option value="zhipu">智谱 BigModel（默认格式）</option><option value="openai">OpenAI 兼容（DeepSeek/OpenAI 等）</option><option value="claude">Claude（Anthropic）</option></select></div>
-                <div class="form-group"><label>模型名称</label><input type="text" id="aiPanelModel" placeholder="留空=默认模型" style="font-family:var(--mono);"></div>
+                <div class="form-group"><label>API Key</label><input type="text" id="aiPanelKey" placeholder="你的 API Key" class="mono"><div class="hint">显示为打码值时表示已设置；不修改就不会提交。清空后保存 = 删除这个 Key。</div></div>
+                <div class="form-group"><label>接口地址（Base URL）</label><input type="text" id="aiPanelBaseUrl" placeholder="如 https://api.openai.com/v1" class="mono"><div class="hint">留空使用所选格式的默认地址。</div></div>
+                <div class="form-group"><label>接口格式</label><select id="aiPanelFormat"><option value="zhipu">智谱 BigModel</option><option value="openai">OpenAI 兼容（DeepSeek / OpenAI 等）</option><option value="claude">Claude（Anthropic）</option></select><div class="hint">服务商的 API 协议类型。</div></div>
+                <div class="form-group"><label>模型名称</label><input type="text" id="aiPanelModel" placeholder="留空 = 默认模型" class="mono"><div class="hint">留空使用上方「默认模型」。</div></div>
               </div>
-            </div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h3>🎮 游戏内 AI 端点（自定义 API）</h3><span class="card-desc">玩家 /aichat 使用</span></div>
-            <div class="card-body">
+
+              <div class="sub-section"><div class="sub-title">游戏内 AI 接口</div><div class="hint">玩家 /aichat 使用。</div></div>
               <div class="form-row">
-                <div class="form-group"><label>API Key</label><input type="text" id="aiGameKey" placeholder="必填：你的 API Key" style="font-family:var(--mono);"></div>
-                <div class="form-group"><label>接口地址（Base URL）</label><input type="text" id="aiGameBaseUrl" placeholder="如 https://api.openai.com/v1" style="font-family:var(--mono);"></div>
-                <div class="form-group"><label>格式</label><select id="aiGameFormat"><option value="zhipu">智谱 BigModel（默认格式）</option><option value="openai">OpenAI 兼容（DeepSeek/OpenAI 等）</option><option value="claude">Claude（Anthropic）</option></select></div>
-                <div class="form-group"><label>模型名称</label><input type="text" id="aiGameModel" placeholder="留空=默认模型" style="font-family:var(--mono);"></div>
+                <div class="form-group"><label>API Key</label><input type="text" id="aiGameKey" placeholder="你的 API Key" class="mono"><div class="hint">同上：打码值表示已设置，清空后保存 = 删除。</div></div>
+                <div class="form-group"><label>接口地址（Base URL）</label><input type="text" id="aiGameBaseUrl" placeholder="如 https://api.openai.com/v1" class="mono"><div class="hint">留空使用所选格式的默认地址。</div></div>
+                <div class="form-group"><label>接口格式</label><select id="aiGameFormat"><option value="zhipu">智谱 BigModel</option><option value="openai">OpenAI 兼容（DeepSeek / OpenAI 等）</option><option value="claude">Claude（Anthropic）</option></select><div class="hint">服务商的 API 协议类型。</div></div>
+                <div class="form-group"><label>模型名称</label><input type="text" id="aiGameModel" placeholder="留空 = 默认模型" class="mono"><div class="hint">模型繁忙时自动降级：glm-4.7-flash → glm-4.5-flash → glm-4-flash（默认端点）。</div></div>
               </div>
-              <div style="font-size:12px;color:var(--text-muted);line-height:1.7;margin-top:12px;">API Key/地址/模型 保存在服务器 webadmin_ai.json。开源版不内置任何 Key：请在此填写你自己的 API Key，或在服务器 config.json（WebAdmin:AiApiKey）设置；未配置时 AI 功能不可用。模型访问量大时自动降级：glm-4.7-flash → glm-4.5-flash → glm-4-flash（默认端点）。</div>
             </div>
           </div>
         </div>
@@ -908,7 +915,7 @@
         <div id="tab-settings" class="tab-content">
           <div class="page-head"><h2>账号与用户</h2><div class="page-desc">当前登录信息、面板用户管理与密码修改</div></div>
           <div class="card">
-            <div class="card-head"><h3>👤 账号信息</h3></div>
+            <div class="card-head"><h3>账号信息</h3></div>
             <div class="card-body">
               <div class="section-row"><span style="color:var(--text-secondary);">当前用户</span><span class="value" id="setUsername">-</span></div>
               <div class="section-row"><span style="color:var(--text-secondary);">角色</span><span class="value" id="setRole">-</span></div>
@@ -916,7 +923,7 @@
             </div>
           </div>
           <div class="card" id="userManagementSection" style="display:none;">
-            <div class="card-head"><h3>👥 用户管理</h3></div>
+            <div class="card-head"><h3>用户管理</h3><span class="file-tag" title="面板账号保存在服务端程序目录下的 webadmin_auth.json（密码只存哈希）">webadmin_auth.json</span><span class="card-desc">添加、改角色、删除立即保存</span></div>
             <div class="card-body">
               <div class="table-wrap" style="margin-bottom:12px;"><table><thead><tr><th>用户名</th><th>角色</th><th>操作</th></tr></thead>
                 <tbody id="usersBody"></tbody>
@@ -932,7 +939,7 @@
             </div>
           </div>
           <div class="card">
-            <div class="card-head"><h3>🔑 修改密码</h3></div>
+            <div class="card-head"><h3>修改密码</h3><span class="file-tag" title="保存在服务端程序目录下的 webadmin_auth.json（只存哈希）">webadmin_auth.json</span><span class="card-desc">修改当前登录账号的密码，至少 8 位</span></div>
             <div class="card-body">
               <div class="form-row">
                 <div class="form-group"><label>当前密码</label><input type="password" id="oldPwd" placeholder="当前密码" autocomplete="current-password"></div>
@@ -945,62 +952,59 @@
 
         <!-- ===== 服务器选项 ===== -->
         <div id="tab-server" class="tab-content">
-          <div class="page-head"><h2>服务器选项</h2><div class="page-desc">网络、存储与外部集成设置</div></div>
+          <div class="page-head"><h2>服务器选项</h2><div class="page-desc">网络端口、存储类功能与 QQ 群集成</div></div>
           <div class="card">
-            <div class="card-head"><h3>🌐 多端口分配（Delta 端口池）</h3></div>
+            <div class="card-head"><h3>多端口分配（Delta 端口池）</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_settings.json">webadmin_settings.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveDeltaPorts()">保存全部</button></div>
             <div class="card-body">
-              <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;line-height:1.7;">开启后，每位玩家在获取 token 时会被分配一个专属 UDP 端口，解决 CDN/同一出口 IP 下多名玩家身份混淆问题。首次开启请先设置端口范围，保存后立即生效，已在线玩家不受影响。</div>
+              <div class="card-note">开启后，每位玩家在获取 token 时分配一个专属 UDP 端口，解决 CDN 或同一出口 IP 下多名玩家身份混淆的问题。首次保存前，config.json 里 <code>WebAdmin:DeltaPortsEnabled / DeltaPortStart / DeltaPortEnd</code> 作为初始值；在这里保存后以 webadmin_settings.json 为准。保存立即生效，已在线的玩家不受影响。</div>
               <div class="form-row">
-                <div class="form-group"><label>启用</label><select id="deltaEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>起始端口</label><input type="number" id="deltaStart" min="1" max="65535" placeholder="如 9999"></div>
-                <div class="form-group"><label>结束端口</label><input type="number" id="deltaEnd" min="1" max="65535" placeholder="如 20000"></div>
-                <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveDeltaPorts()">保存</button></div>
+                <div class="form-group"><label>启用端口池</label><select id="deltaEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">开启前先在防火墙 / 安全组放行下面整个 UDP 端口范围。</div></div>
+                <div class="form-group"><label>起始端口</label><input type="number" id="deltaStart" min="1" max="65535" placeholder="如 22024"><div class="hint">端口池的第一个端口（含）。</div></div>
+                <div class="form-group"><label>结束端口</label><input type="number" id="deltaEnd" min="1" max="65535" placeholder="如 22223"><div class="hint">端口池的最后一个端口（含）。范围大小 = 最多同时分配的玩家数。</div></div>
               </div>
-              <div id="deltaStatus" style="font-size:12px;color:var(--text-muted);"></div>
+              <div class="sub-section"><div class="sub-title">端口使用情况</div><div class="hint">「连接端口」也显示在「在线玩家」列表里：标「专属」的是端口池分配的端口，标「主端口」的是 config.json 里的 ListenPort。</div></div>
+              <div id="deltaStatus"></div>
             </div>
           </div>
           <div class="card">
-            <div class="card-head"><h3>🧩 存储类功能开关</h3></div>
+            <div class="card-head"><h3>存储类功能开关</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_settings.json">webadmin_settings.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveFeatureSettings()">保存全部</button></div>
             <div class="card-body">
               <div class="form-row">
-                <div class="form-group"><label>对局复盘</label><select id="featureReplays"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>保留复盘数</label><input type="number" id="featureMaxReplays" min="1" max="1000" value="100"></div>
-                <div class="form-group"><label>玩家足迹</label><select id="featureFootprints"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>空房自动清理</label><select id="featureCleanup"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>空房保留（分钟）</label><input type="number" id="featureCleanupTtl" min="1" max="1440" value="10"></div>
-                <div class="form-group" style="flex:0 0 auto;"><label>&nbsp;</label><button class="btn btn-primary" onclick="saveFeatureSettings()">保存</button></div>
+                <div class="form-group"><label>对局复盘</label><select id="featureReplays"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">记录每局的身份分配、击杀、投票时间线，在「对局复盘」页查看。</div></div>
+                <div class="form-group"><label>保留复盘数</label><input type="number" id="featureMaxReplays" min="1" max="1000" value="100"><div class="hint">最多保留多少局，超出后删除最早的。</div></div>
+                <div class="form-group"><label>玩家足迹</label><select id="featureFootprints"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">记录玩家用过的名字、IP、平台等历史，在「玩家足迹」页查看。</div></div>
+                <div class="form-group"><label>空房自动清理</label><select id="featureCleanup"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">房间长时间没人操作时由服务器自动关闭。</div></div>
+                <div class="form-group"><label>空房保留（分钟）</label><input type="number" id="featureCleanupTtl" min="1" max="1440" value="10"><div class="hint">空房间保留多少分钟后关闭，范围 1~1440。</div></div>
               </div>
             </div>
           </div>
           <div class="card">
-            <div class="card-head"><h3>📡 QQ 群房间广播（AstrBot）</h3></div>
+            <div class="card-head"><h3>QQ 群房间广播（AstrBot）</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_monitor.json">webadmin_monitor.json</span><div class="spacer"></div><button class="btn btn-sm" onclick="testMonitorSend()">发送测试消息</button><button class="btn btn-primary btn-sm save-all" onclick="saveMonitorSettings()">保存全部</button></div>
             <div class="card-body">
-              <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;line-height:1.7;">通过 <b>AstrBot</b> 收发 QQ 消息（AstrBot 可直接接入 QQ 官方机器人）。<br>
-                ① 发送：在 AstrBot 面板「设置 → OpenAPI」创建 API Key（勾选 <code>im</code> 权限），填到下方；推送会话填 AstrBot 的会话 ID（UMO）：在要推送的群里 @机器人 发 <code>#会话ID</code>（需要先装好 AstrBot 插件），把回复的整段复制过来，或者直接在下方「最近发过命令的群」里点「添加」。格式是 <code>机器人ID:GroupMessage:群ID</code>——第一段是你在 AstrBot 里给机器人起的 ID，QQ 官方机器人的群 ID 也不是 QQ 群号，所以不要手写。<br>
+              <div class="card-note">通过 <b>AstrBot</b> 收发 QQ 消息（AstrBot 可直接接入 QQ 官方机器人）。<br>
+                ① 发送：在 AstrBot 面板「设置 → OpenAPI」创建 API Key（勾选 <code>im</code> 权限）填到下方；推送会话填 AstrBot 的会话 ID（UMO）：在要推送的群里 @机器人 发 <code>#会话ID</code>（需先装好 AstrBot 插件），把回复整段复制过来，或者在下方「最近发过命令的群」里点「添加」。格式是 <code>机器人ID:GroupMessage:群ID</code>，QQ 官方机器人的群 ID 不是 QQ 群号，不要手写。<br>
                 ② 接收群命令：在 AstrBot 安装 <code>astrbot_plugin_fmpostor</code> 插件，填入本服务端地址和下方的桥接口令。<br>
-                QQ 官方机器人在群里主动发言（/m 推送、定时公告、订阅提醒）需要群主在群设置里打开「机器人主动在群聊内发言」；群命令的回复不受此限制。</div>
+                QQ 官方机器人主动在群里发言（/m 推送、定时公告、订阅提醒）需要群主在群设置里打开「机器人主动在群聊内发言」；群命令的回复不受此限制。</div>
               <div class="form-row">
-                <div class="form-group"><label>启用</label><select id="monitorEnabled"><option value="true">开启</option><option value="false">关闭</option></select></div>
-                <div class="form-group"><label>AstrBot 地址</label><input type="text" id="monitorAstrUrl" placeholder="如 http://127.0.0.1:6185" style="font-family:var(--mono);"><small style="opacity:.75;" data-i18n="填 AstrBot WebUI 的地址（默认端口 6185），不是本服务端的 …/webadmin 地址">填 AstrBot WebUI 的地址（默认端口 6185），不是本服务端的 …/webadmin 地址</small></div>
-                <div class="form-group"><label>AstrBot API Key</label><input type="text" id="monitorAstrKey" onfocus="this.select()" placeholder="abk_…（需要 im 权限）" style="font-family:var(--mono);"></div>
+                <div class="form-group"><label>启用 QQ 广播</label><select id="monitorEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">关闭后 /m 推送和群命令都不再处理。</div></div>
+                <div class="form-group"><label>AstrBot 地址</label><input type="text" id="monitorAstrUrl" placeholder="如 http://127.0.0.1:6185" class="mono"><div class="hint">填 AstrBot WebUI 的地址（默认端口 6185），不是本服务端的 …/webadmin 地址。</div></div>
+                <div class="form-group"><label>AstrBot API Key</label><input type="text" id="monitorAstrKey" onfocus="this.select()" placeholder="abk_…（需要 im 权限）" class="mono"><div class="hint">在 AstrBot「设置 → OpenAPI」创建，需勾选 im 权限。</div></div>
               </div>
               <div class="form-group">
-                <label>推送会话（一行一个 UMO；/m 房间报告、定时公告发到这些会话）</label>
-                <textarea id="monitorSessions" rows="3" placeholder="在群里 @机器人 发 #会话ID，把回复的会话 ID 整段粘贴到这里（一行一个）" style="font-family:var(--mono);"></textarea>
+                <label>推送会话（UMO，一行一个）</label>
+                <textarea id="monitorSessions" rows="3" placeholder="在群里 @机器人 发 #会话ID，把回复的会话 ID 整段粘贴到这里（一行一个）" class="mono"></textarea>
+                <div class="hint">/m 房间报告、定时公告会发到这里列出的每个会话。</div>
                 <div id="monitorSeenSessions" style="margin-top:6px;font-size:12px;"></div>
               </div>
               <div class="form-row">
-                <div class="form-group"><label>桥接口令（填到 AstrBot 插件配置里）</label>
-                  <div style="display:flex;gap:6px;flex-wrap:wrap;"><input type="text" id="monitorBridgeToken" readonly style="flex:1;min-width:180px;font-family:var(--mono);"><button class="btn btn-sm" onclick="copyBridgeToken()">复制</button><button class="btn btn-sm" onclick="regenBridgeToken()">重新生成</button></div>
+                <div class="form-group grow-2"><label>桥接口令</label>
+                  <div class="input-with-actions"><input type="text" id="monitorBridgeToken" readonly class="mono"><button class="btn btn-sm" onclick="copyBridgeToken()">复制</button><button class="btn btn-sm" onclick="regenBridgeToken()">重新生成</button></div>
+                  <div class="hint">填到 AstrBot 插件配置里，插件用它调用本服务端。「重新生成」立即生效，旧口令作废。</div>
                 </div>
-                <div class="form-group"><label>服务器名称</label><input type="text" id="monitorServerName" placeholder="帆船 AmongUs 服务器"></div>
-              </div>
-              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px;">
-                <button class="btn btn-primary" onclick="saveMonitorSettings()">保存</button>
-                <button class="btn" onclick="testMonitorSend()">发送测试消息</button>
+                <div class="form-group"><label>服务器名称</label><input type="text" id="monitorServerName" placeholder="帆船 AmongUs 服务器"><div class="hint">消息模板里 {server} 显示的名字。</div></div>
               </div>
               <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
-                <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;line-height:1.7;">💬 QQ 群命令（全部可自定义；每项可填多个，用逗号分隔；英文不区分大小写；留空 = 默认）<a href="javascript:void(0)" onclick="resetQqCommands()" style="font-size:11px;margin-left:8px;">全部恢复默认</a></div>
+                <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;line-height:1.7;">QQ 群命令（全部可自定义；每项可填多个，用逗号分隔；英文不区分大小写；留空 = 默认）<a href="javascript:void(0)" onclick="resetQqCommands()" style="font-size:11px;margin-left:8px;">全部恢复默认</a></div>
                 <div class="form-row">
                   <div class="form-group"><label>状态命令（回复在线房间）</label><input type="text" id="monitorStatusTriggers" placeholder="#在线状态" style="font-family:var(--mono);"></div>
                   <div class="form-group"><label>帮助命令</label><input type="text" id="monitorHelpCommands" placeholder="#帮助,#help" style="font-family:var(--mono);"></div>
@@ -1015,22 +1019,41 @@
                 </div>
                 <div style="font-size:12px;color:var(--text-muted);line-height:1.7;">AstrBot 给 QQ 官方机器人发消息默认按 Markdown 渲染：标题、加粗、列表都会正常显示。用别的不渲染 Markdown 的平台时选「纯文本」。改了命令保存后，AstrBot 插件最多 60 秒内自动生效，不用改插件。</div>
               </div>
-              <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border);">
-                <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;line-height:1.7;">🤖 QQ 消息模板（BOT 发送的两条消息可自由编辑；占位符：<code>{server}</code> 服务器名 · <code>{count}</code> 房间数 · <code>{rooms}</code> 房间列表 · <code>{summary}</code> 一句概况（房间数 + 更新时间）· <code>{time}</code> 时间。未修改时编辑框里显示的就是内置默认格式，保持原样保存即继续使用默认）</div>
-                <div class="form-group">
-                  <label>消息一 · /m 房间报告 <a href="javascript:void(0)" onclick="resetMonitorTemplate('monitorRoomReportTemplate','defaultRoomReportTemplate')" style="font-size:11px;">恢复默认</a></label>
-                  <textarea id="monitorRoomReportTemplate" class="rich-input" rows="5" style="width:100%;"></textarea>
-                </div>
-                <div class="form-group">
-                  <label>消息二 · 状态命令的回复 <a href="javascript:void(0)" onclick="resetMonitorTemplate('monitorStatusReplyTemplate','defaultStatusReplyTemplate')" style="font-size:11px;">恢复默认</a></label>
-                  <textarea id="monitorStatusReplyTemplate" class="rich-input" rows="5" style="width:100%;"></textarea>
-                </div>
+                            <div class="sub-section">
+                <div class="sub-title">QQ 消息模板</div>
+                <div class="hint">消息的样子完全由下面三个模板决定，排版用 Markdown 自己写（标题 <code>##</code>、加粗 <code>**文字**</code>、列表 <code>- </code>、引用 <code>&gt; </code>、分割线 <code>***</code>）。占位符只填入最基本的数据，比如 <code>{code}</code> 就是 <code>ABCDEF</code>、<code>{players}</code> 就是 <code>6</code>，不带任何表情和格式。右侧是实时预览（有在线房间时用真实房间，没有时用两个示例房间）。三个模板都随本卡片的「保存全部」一起保存。</div>
               </div>
+                <div class="tpl-editor" data-tpl="monitorRoomReportTemplate" data-kind="report" data-vars="msg">
+                  <div class="tpl-head"><div><div class="sub-title">消息一 · 房间报告</div><div class="hint">房主在游戏里发 /m 时推送到订阅的群。<code>{rooms}</code> 的每一行由下面的「房间行模板」生成。</div></div><div class="spacer"></div><button class="btn btn-ghost btn-xs tpl-full-btn" onclick="tplToggleFull('monitorRoomReportTemplate')">全屏编辑</button><button class="btn btn-ghost btn-xs" onclick="resetMonitorTemplate('monitorRoomReportTemplate','defaultRoomReportTemplate')">恢复默认</button></div>
+                  <div class="rich-bar tpl-bar" data-for="monitorRoomReportTemplate"></div>
+                  <div class="tpl-grid">
+                    <div class="tpl-edit-col"><textarea id="monitorRoomReportTemplate" class="rich-input tpl-input" rows="12" spellcheck="false"></textarea><div class="tpl-count" id="monitorRoomReportTemplateCount"></div></div>
+                    <div class="tpl-preview"><div class="tpl-preview-head"><span>预览 · 群里看到的样子</span><span class="tpl-preview-note" id="monitorRoomReportTemplateNote"></span></div><div class="tpl-preview-body" id="monitorRoomReportTemplatePreview"></div></div>
+                  </div>
+                </div>
+                <div class="tpl-editor" data-tpl="monitorStatusReplyTemplate" data-kind="status" data-vars="msg">
+                  <div class="tpl-head"><div><div class="sub-title">消息二 · 状态命令的回复</div><div class="hint">群里有人发状态命令（默认 #在线状态）时回复。</div></div><div class="spacer"></div><button class="btn btn-ghost btn-xs tpl-full-btn" onclick="tplToggleFull('monitorStatusReplyTemplate')">全屏编辑</button><button class="btn btn-ghost btn-xs" onclick="resetMonitorTemplate('monitorStatusReplyTemplate','defaultStatusReplyTemplate')">恢复默认</button></div>
+                  <div class="rich-bar tpl-bar" data-for="monitorStatusReplyTemplate"></div>
+                  <div class="tpl-grid">
+                    <div class="tpl-edit-col"><textarea id="monitorStatusReplyTemplate" class="rich-input tpl-input" rows="12" spellcheck="false"></textarea><div class="tpl-count" id="monitorStatusReplyTemplateCount"></div></div>
+                    <div class="tpl-preview"><div class="tpl-preview-head"><span>预览 · 群里看到的样子</span><span class="tpl-preview-note" id="monitorStatusReplyTemplateNote"></span></div><div class="tpl-preview-body" id="monitorStatusReplyTemplatePreview"></div></div>
+                  </div>
+                </div>
+                <div class="tpl-editor" data-tpl="monitorRoomLineTemplate" data-kind="rows" data-vars="row">
+                  <div class="tpl-head"><div><div class="sub-title">房间行模板</div><div class="hint">消息里的 <code>{rooms}</code> 会把每个房间按这个模板写一遍，再一个接一个排下来；可以写多行。房间没有备注时，含 <code>{remark}</code> 的那一行整行不显示。</div></div><div class="spacer"></div><button class="btn btn-ghost btn-xs tpl-full-btn" onclick="tplToggleFull('monitorRoomLineTemplate')">全屏编辑</button><button class="btn btn-ghost btn-xs" onclick="resetMonitorTemplate('monitorRoomLineTemplate','defaultRoomLineTemplate')">恢复默认</button></div>
+                  <div class="rich-bar tpl-bar" data-for="monitorRoomLineTemplate"></div>
+                  <div class="tpl-grid">
+                    <div class="tpl-edit-col"><textarea id="monitorRoomLineTemplate" class="rich-input tpl-input" rows="6" spellcheck="false"></textarea><div class="tpl-count" id="monitorRoomLineTemplateCount"></div></div>
+                    <div class="tpl-preview"><div class="tpl-preview-head"><span>预览 · 群里看到的样子</span><span class="tpl-preview-note" id="monitorRoomLineTemplateNote"></span></div><div class="tpl-preview-body" id="monitorRoomLineTemplatePreview"></div></div>
+                  </div>
+                </div>
+                <div class="form-group" style="margin-top:12px;"><label>没有房间时 {rooms} 显示的文字</label><input type="text" id="monitorEmptyRoomsText" maxlength="200" placeholder="暂时没有在线房间"><div class="hint">留空使用默认「暂时没有在线房间」。</div></div>
+
               <div style="font-size:12px;color:var(--text-muted);line-height:1.7;margin-top:10px;">群内命令经 AstrBot 插件转发，命令名以上方「QQ 群命令」为准（默认 <code>#在线状态</code> · <code>#订阅 房间号</code> · <code>#退订 房间号</code> · <code>#会话ID</code> · <code>#帮助</code>）。房主游戏内 <code>/m</code> 推送房间报告，<code>/m 备注</code> 报告中本房间附一次性备注。</div>
             </div>
           </div>
           <div class="card">
-            <div class="card-head"><h3>📊 QQ 群广播统计</h3><span class="card-desc">QQ 侧记录发送者昵称与命令；游戏内 /m 记录好友代码+玩家名</span><div class="spacer" style="flex:1;"></div><button class="btn btn-ghost btn-sm" onclick="clearBStats()">🗑 清空统计</button></div>
+            <div class="card-head"><h3>QQ 群广播统计</h3><span class="file-tag" title="保存在服务端程序目录下的 webadmin_broadcaststats.json">webadmin_broadcaststats.json</span><span class="card-desc">QQ 侧记录发送者昵称与命令；游戏内 /m 记录好友代码+玩家名</span><div class="spacer" style="flex:1;"></div><button class="btn btn-ghost btn-sm" onclick="clearBStats()">🗑 清空统计</button></div>
             <div class="card-body" style="padding:0;">
               <div style="max-height:360px;overflow:auto;">
                 <table class="data-table"><thead><tr><th>时间</th><th>来源</th><th>发送者 / 订阅者</th><th>群号</th><th>内容</th><th></th></tr></thead><tbody id="bStatsBody"><tr><td colspan="6" class="empty">加载中...</td></tr></tbody></table>
@@ -1043,7 +1066,7 @@
         <div id="tab-logs" class="tab-content">
           <div class="page-head"><h2>操作日志</h2><div class="page-desc">面板登录与敏感操作的审计记录</div></div>
           <div class="card">
-            <div class="card-head"><h3>📋 审计日志</h3></div>
+            <div class="card-head"><h3>审计日志</h3></div>
             <div class="card-body" style="padding:0;">
               <div class="table-wrap" style="border:none;border-radius:0;box-shadow:none;">
                 <table>
@@ -1064,7 +1087,7 @@
   <!-- 批量发送消息 -->
   <div class="modal-overlay" id="batchMsgModal">
     <div class="modal">
-      <h2>💬 批量发送消息</h2>
+      <h2>批量发送消息</h2>
       <div class="form-group"><label>目标</label><div id="batchMsgTarget" style="font-size:13px;color:var(--text-secondary);"></div></div>
       <div class="form-group">
         <label>消息</label>
@@ -1093,7 +1116,7 @@
   <!-- 私密发送 -->
   <div class="modal-overlay" id="privateChatModal">
     <div class="modal">
-      <h2>💬 私密发送消息</h2>
+      <h2>私密发送消息</h2>
       <div class="form-group"><label>房间</label><select id="pvtGameSelect"></select></div>
       <div class="form-group"><label>目标玩家（按住 Ctrl 多选）</label><select id="pvtTargetSelect" multiple size="5"></select></div>
       <div class="form-group">
@@ -1123,7 +1146,7 @@
   <!-- 添加封禁 -->
   <div class="modal-overlay" id="addBanModal">
     <div class="modal">
-      <h2>🚫 添加封禁</h2>
+      <h2>添加封禁</h2>
       <div class="form-group"><label>玩家名称</label><input type="text" id="banName" placeholder="例如: Cheater123"></div>
       <div class="form-group"><label>PUID</label><input type="text" id="banPuid" placeholder="可选: PUID"></div>
       <div class="form-group"><label>好友代码</label><input type="text" id="banFriendCode" placeholder="可选: Name#1234"></div>
@@ -1140,7 +1163,7 @@
   <!-- 新建/编辑定时任务 -->
   <div class="modal-overlay" id="scheduleModal">
     <div class="modal">
-      <h2>⏰ 新建定时任务</h2>
+      <h2>新建定时任务</h2>
       <div class="form-group"><label>任务名称</label><input type="text" id="schedName" placeholder="如：整点清理战绩"></div>
       <div class="form-group">
         <label>任务类型</label>
@@ -1195,7 +1218,7 @@
   <!-- 富文本颜色选择 -->
   <div class="modal-overlay" id="richColorModal">
     <div class="modal">
-      <h2>🎨 选择颜色</h2>
+      <h2>选择颜色</h2>
       <div style="font-size:12px;color:var(--text-muted);margin-bottom:12px;">点击色块插入 <code>&lt;color=#xxxxxx&gt;文本&lt;/color&gt;</code>（插入到光标处；若已选中文字则包裹选中文字）。</div>
       <div id="richColorSwatches" style="display:grid;grid-template-columns:repeat(8,1fr);gap:8px;margin-bottom:14px;"></div>
       <div class="form-row" style="align-items:flex-end;">
@@ -1223,7 +1246,7 @@
   <!-- 举报详情 -->
   <div class="modal-overlay" id="reportDetailModal">
     <div class="modal" style="max-width:560px;">
-      <h2>🔍 举报详情</h2>
+      <h2>举报详情</h2>
       <div id="reportDetailBody" style="display:flex;flex-direction:column;gap:10px;max-height:62vh;overflow-y:auto;"></div>
       <div class="modal-actions">
         <button class="btn btn-primary" onclick="closeModal('reportDetailModal')">关闭</button>
@@ -1244,7 +1267,7 @@
   <!-- 检查更新弹窗 -->
   <div id="updateModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:99998;align-items:center;justify-content:center;">
     <div style="background:var(--bg-secondary,#1a1d24);border:1px solid var(--border,#333);border-radius:14px;max-width:600px;width:94%;padding:24px;box-shadow:0 20px 60px rgba(0,0,0,.5);">
-      <h3 style="margin:0 0 8px;">⬆ <span data-i18n="检查更新">检查更新</span></h3>
+      <h3 style="margin:0 0 8px;"><span data-i18n="检查更新">检查更新</span></h3>
       <div id="umBody" style="font-size:13px;line-height:1.9;color:var(--text-primary,#e8e8e8);"></div>
       <div style="font-size:12px;color:var(--text-secondary,#9aa);margin:10px 0 4px;" data-i18n="更新日志">更新日志</div>
       <div id="umNotes" style="max-height:260px;overflow:auto;background:var(--bg-tertiary,#111318);border:1px solid var(--border,#333);border-radius:8px;padding:10px;font-size:12px;white-space:pre-wrap;user-select:text;">-</div>
@@ -1254,13 +1277,14 @@
       </div>
     </div>
   </div>
-  <script src="js/i18n.js?v=8003203"></script>
-  <script src="js/i18n-extra.js?v=8003203"></script>
-  <script src="js/i18n-extra2.js?v=8003203"></script>
-  <script src="js/i18n-extra3.js?v=8003203"></script>
-  <script src="js/i18n-extra4.js?v=8003203"></script>
-  <script src="js/app.js?v=8003203"></script>
-  <script src="js/search.js?v=8003203"></script>
-  <script src="js/mobile.js?v=8003203"></script>
+  <script src="js/i18n.js?v=8100001"></script>
+  <script src="js/i18n-extra.js?v=8100001"></script>
+  <script src="js/i18n-extra2.js?v=8100001"></script>
+  <script src="js/i18n-extra3.js?v=8100001"></script>
+  <script src="js/i18n-extra4.js?v=8100001"></script>
+  <script src="js/app.js?v=8100001"></script>
+  <script src="js/search.js?v=8100001"></script>
+  <script src="js/console.js?v=8100001"></script>
+  <script src="js/mobile.js?v=8100001"></script>
 </body>
 </html>

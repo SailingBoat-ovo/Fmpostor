@@ -72,6 +72,8 @@ namespace Fmpostor.Server.Net
 
         public async ValueTask DisconnectAsync(DisconnectReason reason, string? message = null)
         {
+            // Remembered for the panel's player log (why this player left).
+            Items[WebAdmin.EventLogService.DisconnectRequestKey] = string.IsNullOrEmpty(message) ? reason.ToString() : $"{reason}: {message}";
             await Connection.CustomDisconnectAsync(reason, message);
         }
 

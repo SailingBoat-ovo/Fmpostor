@@ -320,6 +320,28 @@ public sealed class DeltaPortPoolService : IDisposable
     /// <summary>Kept for callers of the old API: same as <see cref="AttachConnection" />.</summary>
     public void ConfirmPort(int port) => AttachConnection(port);
 
+    /// <summary>A copy of the pool's current state, for the panel.</summary>
+    public PoolStatus GetStatus()
+    {
+        lock (_lock)
+        {
+            var leases = new List<LeaseStatus>(_activeLeases.Count);
+            foreach (var lease in _activeLeases.Values)
+            {
+                leases.Add(new LeaseStatus(lease.Port, lease.ProductUserId, lease.AllocatedAt, lease.Connections));
+            }
+
+            leases.Sort((a, b) => a.Port.CompareTo(b.Port));
+            var bad = new List<int>(_badPorts);
+            bad.Sort();
+            return new PoolStatus(IsEnabled, _deltaPortStart, _deltaPortEnd, _listenPort, _availablePorts.Count, bad, leases);
+        }
+    }
+
+    public sealed record LeaseStatus(int Port, string Puid, DateTime AllocatedAt, int Connections);
+
+    public sealed record PoolStatus(bool Active, int Start, int End, int ListenPort, int Available, List<int> UnusablePorts, List<LeaseStatus> Leases);
+
     public bool HasLease(int port)
     {
         lock (_lock)

@@ -47,6 +47,11 @@ public class RoomMonitorSettings
 
     public string StatusReplyTemplate { get; set; } = "";
 
+    // {rooms} 里每个房间一行（可多行）的模板，以及没有房间时 {rooms} 显示的文字（空 = 内置默认）
+    public string RoomLineTemplate { get; set; } = "";
+
+    public string EmptyRoomsText { get; set; } = "";
+
     // 群内激活房间汇报的状态命令（默认 #在线状态，可配置多个，空 = 默认）
     public List<string> StatusTriggers { get; set; } = new();
 
@@ -259,6 +264,8 @@ public class RoomMonitorService : IEventListener, IDisposable
                 ServerName = _store.Settings.ServerName,
                 RoomReportTemplate = _store.Settings.RoomReportTemplate ?? "",
                 StatusReplyTemplate = _store.Settings.StatusReplyTemplate ?? "",
+                RoomLineTemplate = _store.Settings.RoomLineTemplate ?? "",
+                EmptyRoomsText = _store.Settings.EmptyRoomsText ?? "",
                 StatusTriggers = _store.Settings.StatusTriggers?.ToList() ?? new List<string>(),
                 HelpCommands = _store.Settings.HelpCommands?.ToList() ?? new List<string>(),
                 SubscribeCommands = _store.Settings.SubscribeCommands?.ToList() ?? new List<string>(),
@@ -563,13 +570,38 @@ public class RoomMonitorService : IEventListener, IDisposable
     // ========== QQ 消息模板 ==========
 
     /// <summary>/m 房间报告的内置默认格式（按当前排版）。</summary>
+    /// <summary>保存房间行模板和空列表文字；与内置默认一致时存空串（默认以后演进时仍自动生效）。</summary>
+    public void UpdateRoomLineTemplates(string? roomLineTemplate, string? emptyRoomsText)
+    {
+        if (roomLineTemplate == null && emptyRoomsText == null)
+        {
+            return;
+        }
+
+        lock (_lock)
+        {
+            if (roomLineTemplate != null)
+            {
+                _store.Settings.RoomLineTemplate = QqMessages.IsDefaultRoomLineTemplate(roomLineTemplate) ? "" : roomLineTemplate;
+            }
+
+            if (emptyRoomsText != null)
+            {
+                var t = emptyRoomsText.Trim();
+                _store.Settings.EmptyRoomsText = t is QqMessages.DefaultEmptyRoomsText or "当前没有在线房间。" ? "" : t;
+            }
+
+            Save();
+        }
+    }
+
     public static string DefaultRoomReportTemplateFor(RoomMonitorSettings s) => QqMessages.DefaultRoomReportTemplate(s.MessageFormat);
 
     /// <summary>状态命令回复的内置默认格式（按当前排版）。</summary>
     public static string DefaultStatusReplyTemplateFor(RoomMonitorSettings s) => QqMessages.DefaultStatusReplyTemplate(s.MessageFormat);
 
     /// <summary>收集参与报告的房间(房主 /m off 的不报), 顺手取走一次性备注。</summary>
-    private static List<QqMessages.RoomLine> CollectRooms(IEnumerable<IGame> games)
+    private static List<QqMessages.RoomLine> CollectRooms(IEnumerable<IGame> games, bool consumeRemarks = true)
     {
         var list = new List<QqMessages.RoomLine>();
         foreach (var game in games.Where(IsBroadcastEnabled))
@@ -580,10 +612,15 @@ public class RoomMonitorService : IEventListener, IDisposable
                 remark = r;
             }
 
-            // 一次性备注：/m <内容> 时由房主房间挂上，本次报告渲染后清除
-            game.Items.Remove(RoomRemarkKey);
+            // 一次性备注：/m <内容> 时由房主房间挂上，本次报告渲染后清除（面板预览不清除）
+            if (consumeRemarks)
+            {
+                game.Items.Remove(RoomRemarkKey);
+            }
+
             list.Add(new QqMessages.RoomLine(game.Code.ToString(), game.PlayerCount, game.Options.MaxPlayers,
-                game.Host?.Client?.Name ?? "未知", game.IsPublic, game.GameState, remark));
+                game.Host?.Client?.Name ?? "未知", game.IsPublic, game.GameState, remark,
+                game.Options.Map, game.Options.NumImpostors));
         }
 
         return list;
@@ -591,12 +628,39 @@ public class RoomMonitorService : IEventListener, IDisposable
 
     private string BuildRoomStatusMessage(RoomMonitorSettings settings, IEnumerable<IGame> games)
     {
-        return QqMessages.RenderRooms(settings.MessageFormat, settings.RoomReportTemplate, true, settings.ServerName ?? "", CollectRooms(games));
+        return QqMessages.RenderRooms(settings.MessageFormat, settings.RoomReportTemplate, true, settings.ServerName ?? "", CollectRooms(games),
+            settings.RoomLineTemplate, settings.EmptyRoomsText);
     }
 
     private string BuildStatusReplyMessage(RoomMonitorSettings settings, IEnumerable<IGame> games)
     {
-        return QqMessages.RenderRooms(settings.MessageFormat, settings.StatusReplyTemplate, false, settings.ServerName ?? "", CollectRooms(games));
+        return QqMessages.RenderRooms(settings.MessageFormat, settings.StatusReplyTemplate, false, settings.ServerName ?? "", CollectRooms(games),
+            settings.RoomLineTemplate, settings.EmptyRoomsText);
+    }
+
+    /// <summary>
+    ///     面板模板编辑器的预览: 用和真正发送完全相同的渲染, 套在当前在线房间上;
+    ///     没有房间时用两个示例房间。不会清掉房主的一次性备注。
+    /// </summary>
+    public (string Text, bool Sample) Preview(string? format, string? template, bool roomReport, string? serverName,
+        string? roomLineTemplate = null, string? emptyRoomsText = null, bool roomsOnly = false)
+    {
+        var settings = GetSettings();
+        var rooms = CollectRooms(_gameManager.Games, consumeRemarks: false);
+        var sample = rooms.Count == 0;
+        if (sample)
+        {
+            rooms = new List<QqMessages.RoomLine>
+            {
+                new("ABCDEF", 6, 15, "房主小明", true, GameStates.NotStarted, null, MapTypes.Skeld, 2),
+                new("GHIJKL", 10, 15, "Alice", false, GameStates.Started, "新手局，欢迎来玩", MapTypes.Polus, 3),
+            };
+        }
+
+        var fmt = QqMessages.NormalizeFormat(string.IsNullOrWhiteSpace(format) ? settings.MessageFormat : format);
+        var name = string.IsNullOrWhiteSpace(serverName) ? settings.ServerName ?? "" : serverName;
+        return (QqMessages.RenderRooms(fmt, roomsOnly ? "{rooms}" : template, roomReport, name, rooms,
+            roomLineTemplate ?? settings.RoomLineTemplate, emptyRoomsText ?? settings.EmptyRoomsText), sample);
     }
 
     /// <summary>面板"发送测试消息"用的文字。</summary>

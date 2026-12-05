@@ -12,7 +12,7 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-800.3** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-810.0** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
@@ -145,9 +145,19 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 服务端支持 .NET 8 插件：监听开房、进房、聊天、开会、击杀等事件，调用服务端接口，读取自己的配置，添加 HTTP 接口。教程见 👉 **[docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)**，可运行的示例在 [samples/HelloPlugin](samples/HelloPlugin)。
 
+全部 HTTP 接口（状态查询、面板、AstrBot 桥接）见 👉 **[docs/API.md](docs/API.md)**。
+
 ### 📝 更新日志
 
-**Max-800.3-20261202**（最新）
+**Max-810.0-20261205**（最新）
+
+- 🗂 日志中心：玩家进出、房间、聊天三类日志按天存为 JSONL，每条带完整玩家和房间信息，面板里可筛选、查看详情、下载
+- 💬 修复聊天记录看不到新消息；命令、被拦截的消息也会记录
+- 🖥 数据大屏新增系统监控（CPU、内存、磁盘、网络）
+- 🎨 面板改版：多主题；每张设置卡片标明保存文件、只有一个「保存全部」；在线玩家显示连接端口；QQ 消息模板完整编辑器（占位符只给原始数据、排版自己写、实时预览）；游戏内 /help 重新排版
+- 📊 公开状态接口 `/api/status`、`/api/counts`（兼容旧版状态页），附完整接口文档 [docs/API.md](docs/API.md)
+
+**Max-800.3-20261202**
 
 - 🧩 修复 TONE、EHR 等房主模组开房提示「创建游戏连线区失败」（支持官方模组开房消息）
 - 📦 Release 附带默认配置 config.json（不含任何密钥），升级（含面板自动更新）不会覆盖本地配置
@@ -211,7 +221,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-800.3** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-810.0** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
@@ -327,9 +337,19 @@ Reverse-proxy port 443 to the server's port 22023 with Nginx or Caddy; see the u
 
 The server loads .NET 8 plugins: listen to rooms being created, players joining, chat, meetings, kills and more, call the server API, read your own configuration and add HTTP endpoints. Guide: 👉 **[docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)**; a working example is in [samples/HelloPlugin](samples/HelloPlugin).
 
+Every HTTP endpoint (status, panel, AstrBot bridge) is documented in 👉 **[docs/API.md](docs/API.md)**.
+
 ### 📝 Changelog
 
-**Max-800.3-20261202** (latest)
+**Max-810.0-20261205** (latest)
+
+- 🗂 Log center: player, room and chat logs saved daily as JSONL with full player and room details; filter, inspect and download them in the panel
+- 💬 Fixed new chat messages not showing; commands and filtered messages are saved too
+- 🖥 Dashboard system monitor (CPU, memory, disks, network)
+- 🎨 Panel redesign: themes; every settings card names its file and has one "Save all"; online players show their connection port; full QQ message template editor (raw placeholders, your own layout, live preview); in-game /help laid out again
+- 📊 Public status endpoints `/api/status` and `/api/counts` (compatible with older status pages), plus a full API reference in [docs/API.md](docs/API.md)
+
+**Max-800.3-20261202**
 
 - 🧩 Fixed host-only mods such as TONE and EHR failing to create rooms (official "host modded game" message supported)
 - 📦 Default config.json attached to the release (no keys); upgrades, including panel auto-update, never replace your configuration

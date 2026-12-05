@@ -267,24 +267,48 @@ public static class QqMessages
     // ========== 房间报告 ==========
 
     /// <summary>/m 房间报告的内置默认模板。</summary>
+    // ===== 房间消息模板 =====
+    // 占位符只给原始数据（房间号就是 ABCDEF，人数就是 6），排版全部写在模板里。
+    // 消息模板: {server} {count} {time} {date} {rooms}
+    // 房间行模板（{rooms} 里每个房间套一次）: {code} {players} {max} {host} {state} {public} {map} {impostors} {remark}
+
+    // 默认排版按手机 QQ 的气泡宽度写：每行不超过十几个字。
+    // Markdown 里相邻两行普通文字会被并成一段，所以每一"行"都是独立的块：标题、空行隔开的段落、列表项。
     public static string DefaultRoomReportTemplate(string format) =>
         NormalizeFormat(format) == FormatMarkdown
-            ? "## 📡 {server} · 房间报告\n\n{summary}\n\n{rooms}"
-            : "📡 {server} · 房间报告\n━━━━━━━━━━━━\n{summary}\n{rooms}";
+            ? "### {server}\n\n房间报告 · {time}\n\n在线 **{count}** 个房间\n\n{rooms}"
+            : "【{server}】\n房间报告 · {time}\n在线 {count} 个房间\n━━━━━━━━━━\n{rooms}";
 
-    /// <summary>状态命令回复的内置默认模板。</summary>
     public static string DefaultStatusReplyTemplate(string format) =>
         NormalizeFormat(format) == FormatMarkdown
-            ? "## 🎮 {server} · 在线房间\n\n{summary}\n\n{rooms}"
-            : "🎮 {server} · 在线房间\n━━━━━━━━━━━━\n{summary}\n{rooms}";
+            ? "### {server}\n\n在线房间 · {time}\n\n共 **{count}** 个房间\n\n{rooms}"
+            : "【{server}】\n在线房间 · {time}\n共 {count} 个房间\n━━━━━━━━━━\n{rooms}";
 
-    /// <summary>以前版本的默认模板: 存着它的配置按"未自定义"处理, 换成新的默认排版。</summary>
+    public static string DefaultRoomLineTemplate(string format) =>
+        NormalizeFormat(format) == FormatMarkdown
+            ? "- **{code}** · {players}/{max} 人\n  - {state} · {public}\n  - 房主：{host}\n  - 地图：{map}\n  - 备注：{remark}"
+            : "▸ {code}　{players}/{max} 人\n　{state} · {public}\n　房主：{host}\n　地图：{map}\n　备注：{remark}";
+
+    public const string DefaultEmptyRoomsText = "暂时没有在线房间";
+
     public const string LegacyDefaultTemplate = "📡 {server} · 房间报告\n{rooms}";
+
+    /// <summary>以前版本的内置默认（带表情、用 {summary}）：存着这些的视为"没改过"，跟随新默认。</summary>
+    private static readonly string[] LegacyDefaults =
+    {
+        LegacyDefaultTemplate,
+        "## 📡 {server} · 房间报告\n\n{summary}\n\n{rooms}",
+        "📡 {server} · 房间报告\n━━━━━━━━━━━━\n{summary}\n{rooms}",
+        "## 🎮 {server} · 在线房间\n\n{summary}\n\n{rooms}",
+        "🎮 {server} · 在线房间\n━━━━━━━━━━━━\n{summary}\n{rooms}",
+    };
+
+    private static string Norm(string? t) => (t ?? "").Replace("\r\n", "\n").Trim();
 
     public static bool IsDefaultTemplate(string? template, bool roomReport)
     {
-        var t = (template ?? "").Replace("\r\n", "\n").Trim();
-        if (t.Length == 0 || t == LegacyDefaultTemplate)
+        var t = Norm(template);
+        if (t.Length == 0 || LegacyDefaults.Contains(t))
         {
             return true;
         }
@@ -293,30 +317,41 @@ public static class QqMessages
             t == (roomReport ? DefaultRoomReportTemplate(fmt) : DefaultStatusReplyTemplate(fmt)).Trim());
     }
 
+    public static bool IsDefaultRoomLineTemplate(string? template)
+    {
+        var t = Norm(template);
+        return t.Length == 0 || new[] { FormatMarkdown, FormatPlain }.Any(fmt => t == DefaultRoomLineTemplate(fmt).Trim());
+    }
+
     /// <summary>
-    ///     渲染房间消息。占位符: {server} 服务器名 · {count} 房间数 · {summary} 一句概况(含更新时间)
-    ///     · {rooms} 房间列表 · {time} 时间。
+    ///     渲染房间消息。template / roomLineTemplate 为空或等于任一排版的内置默认时用当前排版的默认。
     /// </summary>
-    public static string RenderRooms(string format, string? template, bool roomReport, string serverName, IReadOnlyList<RoomLine> rooms)
+    public static string RenderRooms(string format, string? template, bool roomReport, string serverName, IReadOnlyList<RoomLine> rooms,
+        string? roomLineTemplate = null, string? emptyRoomsText = null)
     {
         var f = new Fmt(format);
         var body = IsDefaultTemplate(template, roomReport)
             ? (roomReport ? DefaultRoomReportTemplate(format) : DefaultStatusReplyTemplate(format))
-            : template!.Replace("\\n", "\n");
+            : template!.Replace("\r\n", "\n").Replace("\\n", "\n");
+        var line = IsDefaultRoomLineTemplate(roomLineTemplate)
+            ? DefaultRoomLineTemplate(format)
+            : roomLineTemplate!.Replace("\r\n", "\n").Replace("\\n", "\n");
+        var empty = string.IsNullOrWhiteSpace(emptyRoomsText) ? DefaultEmptyRoomsText : emptyRoomsText.Trim();
 
-        var time = DateTime.Now.ToString("MM-dd HH:mm");
-        var summary = rooms.Count == 0
-            ? "当前没有在线房间。"
-            : "共 " + f.B(rooms.Count.ToString()) + " 个房间 · 更新于 " + time;
+        var now = DateTime.Now;
+        var time = now.ToString("MM-dd HH:mm");
+        var list = rooms.Count == 0
+            ? empty
+            : string.Join("\n", rooms.Select(r => RenderRoomLine(f, line, r)));
 
         var text = body
             .Replace("{server}", f.T(serverName))
             .Replace("{count}", rooms.Count.ToString())
-            .Replace("{summary}", summary)
-            .Replace("{rooms}", RoomList(f, rooms))
-            .Replace("{time}", time);
+            .Replace("{summary}", rooms.Count == 0 ? empty : "共 " + rooms.Count + " 个房间 · 更新于 " + time)
+            .Replace("{rooms}", list)
+            .Replace("{time}", time)
+            .Replace("{date}", now.ToString("yyyy-MM-dd"));
 
-        // 没有房间时 {rooms} 为空, 收掉多出来的空行。
         while (text.Contains("\n\n\n", StringComparison.Ordinal))
         {
             text = text.Replace("\n\n\n", "\n\n", StringComparison.Ordinal);
@@ -326,50 +361,45 @@ public static class QqMessages
     }
 
     /// <summary>一个房间在报告里需要的信息。</summary>
-    public sealed record RoomLine(string Code, int Players, int MaxPlayers, string Host, bool IsPublic, GameStates State, string? Remark);
+    public sealed record RoomLine(string Code, int Players, int MaxPlayers, string Host, bool IsPublic, GameStates State, string? Remark,
+        MapTypes Map = MapTypes.Skeld, int Impostors = 0);
 
-    private static string RoomList(Fmt f, IReadOnlyList<RoomLine> rooms)
+    /// <summary>套一个房间的行模板。没有备注时，含 {remark} 的那几行整行不输出。</summary>
+    private static string RenderRoomLine(Fmt f, string template, RoomLine r)
     {
-        if (rooms.Count == 0)
-        {
-            return "";
-        }
-
-        var lines = new List<string>();
-        foreach (var r in rooms)
-        {
-            var state = StateLabel(r.State);
-            var vis = r.IsPublic ? "🔓 公开" : "🔒 私密";
-            if (f.Md)
-            {
-                var line = f.B(r.Code) + " · " + r.Players + "/" + r.MaxPlayers + " 人 · " + state + " · " + vis + " · 👑 " + f.T(r.Host);
-                if (!string.IsNullOrWhiteSpace(r.Remark))
-                {
-                    line += " · 📝 " + f.T(r.Remark);
-                }
-
-                lines.Add(f.Item(line));
-            }
-            else
-            {
-                lines.Add("▸ " + r.Code + "　" + r.Players + "/" + r.MaxPlayers + " 人　" + state + "　" + vis);
-                lines.Add("　 👑 房主：" + r.Host);
-                if (!string.IsNullOrWhiteSpace(r.Remark))
-                {
-                    lines.Add("　 📝 " + r.Remark);
-                }
-            }
-        }
-
+        var hasRemark = !string.IsNullOrWhiteSpace(r.Remark);
+        var lines = template.Split('\n')
+            .Where(l => hasRemark || !l.Contains("{remark}", StringComparison.Ordinal))
+            .Select(l => l
+                .Replace("{code}", r.Code)
+                .Replace("{players}", r.Players.ToString())
+                .Replace("{max}", r.MaxPlayers.ToString())
+                .Replace("{host}", f.T(r.Host))
+                .Replace("{state}", StateLabel(r.State))
+                .Replace("{public}", r.IsPublic ? "公开" : "私密")
+                .Replace("{map}", MapLabel(r.Map))
+                .Replace("{impostors}", r.Impostors.ToString())
+                .Replace("{remark}", f.T(r.Remark)));
         return string.Join("\n", lines);
     }
 
     private static string StateLabel(GameStates state) => state switch
     {
-        GameStates.NotStarted => "🟢 等待中",
-        GameStates.Starting or GameStates.Started => "🎮 游戏中",
-        GameStates.Ended => "⚪ 已结束",
-        GameStates.Destroyed => "⚫ 已关闭",
+        GameStates.NotStarted => "等待中",
+        GameStates.Starting or GameStates.Started => "游戏中",
+        GameStates.Ended => "已结束",
+        GameStates.Destroyed => "已关闭",
         _ => "未知",
+    };
+
+    private static string MapLabel(MapTypes map) => map switch
+    {
+        MapTypes.Skeld => "骷髅舰",
+        MapTypes.MiraHQ => "米拉总部",
+        MapTypes.Polus => "波鲁斯",
+        MapTypes.Dleks => "反转骷髅舰",
+        MapTypes.Airship => "飞艇",
+        MapTypes.Fungle => "真菌丛林",
+        _ => map.ToString(),
     };
 }

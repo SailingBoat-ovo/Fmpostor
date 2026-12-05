@@ -8,6 +8,7 @@ using Fmpostor.Api.Net;
 using Fmpostor.Api.Net.Inner.Objects;
 using Fmpostor.Server.Net.Hazel;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 
 namespace Fmpostor.Server.WebAdmin;
 
@@ -57,6 +58,12 @@ public class PlayerInfo
     /// </summary>
     public bool PingIsExact { get; set; }
     public int DeltaPort { get; set; }
+
+    /// <summary>The server UDP port this player is connected through: its delta port, or the main listen port.</summary>
+    public int ServerPort { get; set; }
+
+    /// <summary>The player's own UDP source port (after NAT).</summary>
+    public int RemotePort { get; set; }
     public string GameVersion { get; set; } = "";
     public string Platform { get; set; } = "";
     public List<string> Mods { get; set; } = new();
@@ -77,11 +84,31 @@ public class GameTrackerService
     private readonly ILogger<GameTrackerService> _logger;
     private readonly LatencyProbeService _latencyProbe;
 
-    public GameTrackerService(IGameManager gameManager, ILogger<GameTrackerService> logger, LatencyProbeService latencyProbe)
+    public GameTrackerService(IGameManager gameManager, ILogger<GameTrackerService> logger, LatencyProbeService latencyProbe, IOptions<Fmpostor.Api.Config.ServerConfig> serverConfig)
     {
         _gameManager = gameManager;
         _logger = logger;
         _latencyProbe = latencyProbe;
+        ListenPort = serverConfig.Value.ListenPort;
+    }
+
+    /// <summary>The main UDP listen port from config.json.</summary>
+    public int ListenPort { get; }
+
+    /// <summary>
+    ///     The delta port the client came in on, or 0 for the main port. Read from the
+    ///     "ConnPort" item, which (unlike "DeltaPort") stays after the connection closes.
+    /// </summary>
+    internal static int DeltaPortOf(IClient client) =>
+        client.Items.TryGetValue("ConnPort", out var c) && c is int ci && ci > 0 ? ci
+        : client.Items.TryGetValue("DeltaPort", out var d) && d is int di && di > 0 ? di
+        : 0;
+
+    /// <summary>The server port the client is connected through.</summary>
+    internal int ServerPortOf(IClient client)
+    {
+        var delta = DeltaPortOf(client);
+        return delta > 0 ? delta : ListenPort;
     }
 
     public int TotalGames => _gameManager.Games.Count();
@@ -156,7 +183,9 @@ public class GameTrackerService
             FriendCode = p.Client.FriendCode ?? string.Empty,
             ProductUserId = p.Client.ProductUserId ?? string.Empty,
             Fid = (p.Client.Items.TryGetValue("Fid", out var fid) ? fid?.ToString() : null) ?? string.Empty,
-            DeltaPort = p.Client.Items.TryGetValue("DeltaPort", out var port) && port is int portInt ? portInt : 0,
+            DeltaPort = DeltaPortOf(p.Client),
+            ServerPort = ServerPortOf(p.Client),
+            RemotePort = p.Client.Connection?.EndPoint?.Port ?? 0,
             GameVersion = FormatGameVersion(p.Client.GameVersion),
             Platform = FormatPlatform(p.Client.PlatformSpecificData),
             Mods = ReactorModService.FormatMods(p.Client),
@@ -178,7 +207,7 @@ public class GameTrackerService
     ///     when the version stamp is recognised. Unknown stamps are shown as-is,
     ///     nothing is ever guessed or hardcoded into the displayed value.
     /// </summary>
-    private static string FormatGameVersion(GameVersion version)
+    internal static string FormatGameVersion(GameVersion version)
     {
         var label = KnownVersionLabels.TryGetValue(version, out var name) ? name : null;
         return label != null ? $"{version} ({label})" : version.ToString();
@@ -220,7 +249,7 @@ public class GameTrackerService
     ///     is only used as a fallback for unknown platforms, so spoofed/odd
     ///     names like "testname" can no longer replace the real platform.
     /// </summary>
-    private static string FormatPlatform(PlatformSpecificData? data)
+    internal static string FormatPlatform(PlatformSpecificData? data)
     {
         if (data == null)
         {

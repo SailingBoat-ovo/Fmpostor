@@ -21,6 +21,7 @@ public class GameEventHandler : IEventListener
     private readonly BanService _banService;
     private readonly ChatService _chatService;
     private readonly ConnectionLogger _connLogger;
+    private readonly EventLogService _eventLog;
     private readonly PlayerIdentityService _identityService;
     private readonly BadWordFilterService _filter;
     private readonly WelcomeService _welcome;
@@ -44,23 +45,38 @@ public class GameEventHandler : IEventListener
     // Per-player limiter for /aichat (5 requests / minute).
     private static readonly FixedWindowRateLimiter _aiChatLimiter = new(5, TimeSpan.FromMinutes(1));
 
-    private const string HelpText =
-        "帆船服务端可用命令：\n" +
-        "/report - 举报违规玩家（交互式选择被举报人）\n" +
-        "/kick <玩家名> - 房主踢出玩家\n" +
-        "/ban <玩家名> - 房主封禁玩家\n" +
-        "/aichat <内容> - 与 AI 助手聊天（需管理员开启；/aichat clear 清空对话上下文）\n" +
-        "/d [原因] - 房主解散房间\n" +
-        "/nexthost - 房主转让房主给指定玩家\n" +
-        "/title help - 称号系统（显示/设置称号）\n" +
-        "/auto help - 满人自动开局（房主）\n" +
-        "/players - 查看本房间玩家列表（好友代码、延迟）\n" +
-        "/maxplayers <人数> - 房主在大厅修改最大人数（5~127）\n" +
-        "/m on|off - 房主开关QQ群房间广播\n" +
-        "/m - 房主推送房间报告到全部启用的QQ群\n" +
-        "/m <内容> - 推送房间报告并在本房间下附一次性备注（下次发送不保留）\n" +
-        "/help - 显示本帮助\n" +
-        "提示：房间默认会被BOT广播到QQ群。若不想被广播，输入 /m off 关闭；不需要关闭可忽略此提示。";
+    // 游戏聊天气泡很窄：每行控制在「命令 + 4~8 个字」以内，分组写，不在一行里塞括号说明。
+    private const string HelpCmd = "<color=#FFD54F>";
+    private const string HelpEnd = "</color>";
+
+    private static readonly string HelpText = string.Join("\n", new[]
+    {
+        "<b><color=#4FC3F7>帆船服务器 · 命令</color></b>",
+        "",
+        "<color=#81C784>所有人</color>",
+        HelpCmd + "/report" + HelpEnd + "  举报玩家",
+        HelpCmd + "/players" + HelpEnd + "  本房玩家",
+        HelpCmd + "/title help" + HelpEnd + "  称号",
+        HelpCmd + "/aichat 内容" + HelpEnd + "  问 AI",
+        HelpCmd + "/aichat clear" + HelpEnd + "  清空对话",
+        "",
+        "<color=#81C784>房主</color>",
+        HelpCmd + "/kick 名字" + HelpEnd + "  踢出",
+        HelpCmd + "/ban 名字" + HelpEnd + "  封禁",
+        HelpCmd + "/nexthost" + HelpEnd + "  转让房主",
+        HelpCmd + "/d 原因" + HelpEnd + "  解散房间",
+        HelpCmd + "/maxplayers 数" + HelpEnd + "  人数上限",
+        HelpCmd + "/auto help" + HelpEnd + "  满人开局",
+        "",
+        "<color=#81C784>房主 · QQ 群</color>",
+        HelpCmd + "/m" + HelpEnd + "  推送房间",
+        HelpCmd + "/m 备注" + HelpEnd + "  推送附备注",
+        HelpCmd + "/m off" + HelpEnd + "  关闭广播",
+        HelpCmd + "/m on" + HelpEnd + "  开启广播",
+        "",
+        "<size=80%><color=#9E9E9E>房间默认广播到 QQ 群</color></size>",
+        "<size=80%><color=#9E9E9E>/aichat 需管理员开启</color></size>",
+    });
 
     // ========== 交互式举报会话（Turbo-640 重做，替代旧 /report <描述> 一段式） ==========
     //
@@ -104,8 +120,10 @@ public class GameEventHandler : IEventListener
         BroadcastService broadcastService,
         AdminStatsService adminStats,
         HitokotoService hitokoto,
-        RoomInfoCommandService roomInfo)
+        RoomInfoCommandService roomInfo,
+        EventLogService eventLog)
     {
+        _eventLog = eventLog;
         _hitokoto = hitokoto;
         _roomInfo = roomInfo;
         _logger = logger;
@@ -265,7 +283,7 @@ public class GameEventHandler : IEventListener
             var reason = ban.Reason ?? "No reason provided";
             _logger.LogInformation("[WebAdmin] Blocked banned player {PlayerName} (IP: {Ip}) from joining game. Reason: {Reason}",
                 playerName, ip ?? "unknown", reason);
-            _connLogger.Log("error", playerName, ip ?? "?", e.Game.Code.ToString(), "Blocked banned: " + reason);
+            _eventLog.LogJoinRefused(e.Game, player, reason);
             _playerLogs.Add("ban", playerName, client.FriendCode ?? "", puid ?? "", e.Game.Code.Code, "Blocked banned: " + reason);
             e.JoinResult = GameJoinResult.CreateCustomError($"You are banned from this server. Reason: {reason}");
         }
@@ -277,7 +295,6 @@ public class GameEventHandler : IEventListener
         var playerName = e.Player.Character?.PlayerInfo?.PlayerName ?? e.Player.Client.Name;
         var ip = e.Player.Client.Connection?.EndPoint?.Address?.ToString();
         _logger.LogInformation("[WebAdmin] Player {Name} joined game {Code}.", playerName, e.Game.Code);
-        _connLogger.Log("connect", playerName, ip ?? "?", e.Game.Code.ToString());
         _playerLogs.Add("join", playerName, e.Player.Client.FriendCode ?? "", e.Player.Client.Puid ?? "", e.Game.Code.Code, "");
     }
 
@@ -358,7 +375,6 @@ public class GameEventHandler : IEventListener
         var playerName = e.Player.Character?.PlayerInfo?.PlayerName ?? e.Player.Client.Name;
         var ip = e.Player.Client.Connection?.EndPoint?.Address?.ToString();
         _logger.LogInformation("[WebAdmin] Player {Name} left game {Code}.", playerName, e.Game.Code);
-        _connLogger.Log("disconnect", playerName, ip ?? "?", e.Game.Code.ToString(), e.IsBan ? "Banned" : "");
         _playerLogs.Add("leave", playerName, e.Player.Client.FriendCode ?? "", e.Player.Client.Puid ?? "", e.Game.Code.Code, e.IsBan ? "Banned" : "Left");
 
         // The leaving player's interactive report session dies with them.
@@ -388,7 +404,7 @@ public class GameEventHandler : IEventListener
         if (message.StartsWith("[公告]", StringComparison.Ordinal)
             && _broadcast.MatchesRecentServerBroadcast(e.Game.Code.Code, message))
         {
-            await _chatService.SavePlayerChatAsync(e.Game.Code.Code, "[服务器]", message);
+            _eventLog.MarkChat(e, "server");
             _playerLogs.Add("chat", "[服务器]", "", "", e.Game.Code.Code, message);
             return;
         }
@@ -400,6 +416,7 @@ public class GameEventHandler : IEventListener
             if (reportSession.Game.Code.Code == e.Game.Code.Code)
             {
                 e.IsCancelled = true;
+                _eventLog.MarkChat(e, "report_input");
                 await HandleReportSessionInputAsync(e, reportSession, trimmed, playerName, playerKey);
                 return;
             }
@@ -665,6 +682,7 @@ public class GameEventHandler : IEventListener
         if (_filter.Check(message, playerKey, out var hitWord, out var tip))
         {
             e.IsCancelled = true;
+            _eventLog.MarkChat(e, "blocked", string.IsNullOrEmpty(hitWord) ? "禁言中" : hitWord);
             _adminStats.RecordFilterHit(
                 e.ClientPlayer.Client.FriendCode ?? playerKey,
                 playerName,
@@ -680,7 +698,6 @@ public class GameEventHandler : IEventListener
             return;
         }
 
-        await _chatService.SavePlayerChatAsync(e.Game.Code.Code, playerName, message);
         _playerLogs.Add("chat", playerName, e.ClientPlayer.Client.FriendCode ?? "", e.ClientPlayer.Client.Puid ?? "", e.Game.Code.Code, message);
         _logger.LogDebug("[WebAdmin] Chat from {Name} in {Code}: {Msg}",
             playerName, e.Game.Code, e.Message);

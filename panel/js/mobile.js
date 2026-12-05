@@ -136,7 +136,7 @@
     var ico = t.querySelector('.tab-ico');
     var spans = t.querySelectorAll('span');
     var text = spans.length > 1 ? spans[1].textContent : t.textContent;
-    return { ico: ico ? ico.textContent : '', text: (text || '').trim() };
+    return { ico: ico ? ico.innerHTML : '', text: (text || '').trim() };
   }
 
   function sync() {
@@ -159,7 +159,7 @@
         return;
       }
       var lbl = tabLabel(b.dataset.tab);
-      b.children[0].textContent = lbl.ico;
+      b.children[0].innerHTML = lbl.ico;
       b.children[1].textContent = lbl.text;
       b.classList.toggle('active', b.dataset.tab === current);
     });

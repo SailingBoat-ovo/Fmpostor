@@ -6,6 +6,52 @@
 
 ## 中文
 
+### Max-810.0-20261205
+
+上一版本：Max-800.3-20261202。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
+
+#### 🗂 日志中心：玩家进出、房间、聊天三类日志
+
+- 三类日志分开存放，每天一个文件：`logs/players/`（玩家进出）、`logs/rooms/`（房间创建、开局、结束、关闭）、`logs/chat/`（聊天），文件名是日期，例如 `2026-12-05.jsonl`，一行一条 JSON。
+- 每条记录都带当时的完整信息：玩家的好友码、PUID、FID、IP 和端口、连接端口、平台、版本、延迟、模组、颜色和装扮、等级、身份、任务进度；房间记录带房间设置和全部玩家。
+- 玩家离开记录原因（主动退出 / 网络断开 / 被踢 / 被封禁 / 反作弊移出）和在房间里待了多久；对局结束记录结束原因、胜方和时长。
+- 面板新增「日志中心」页，替换原来的「连接日志」：按日期、事件、房间码、玩家、关键字筛选，点一行看全部字段，可下载当天的 JSONL 文件。原来的「行为日志」改名为「对局行为」。
+- 旧的 `chatlog`、`connectlog` 目录不再写入，已有文件保留在磁盘上。
+
+#### 💬 聊天记录看不到新消息
+
+旧版按「房间码_房主_游戏状态」分目录保存聊天，同一个房间开局前后被拆到不同目录，自动刷新又只盯着最初打开的文件，所以新消息看不到；命令和被违禁词拦截的消息也没有记录。现在聊天中心按日期和房间直接查看当天全部聊天，命令、拦截、服务器公告、面板发出的消息都有标注。
+
+#### 🖥 数据大屏：系统监控
+
+CPU 型号和核心数、内存总量、系统版本、运行时长；实时 CPU 和内存使用率、服务端进程占用、网络速度、近 3 分钟曲线、每块磁盘的使用情况，每 3 秒刷新。Windows 和 Linux 都支持。
+
+#### 🎨 面板改版
+
+- 新外观：线条图标替换 emoji，表格和表单更规整。主题可选经典浅色、石墨深色、午夜蓝、护眼米色、跟随系统。
+- 每张设置卡片的标题栏标明它保存在哪个文件（如 `webadmin_ai.json`），每个设置项下有说明；每张卡片只有一个「保存全部」，在标题栏右上角。AI 设置合并成一张卡片。
+- 「在线玩家」的端口列改为「连接端口」：每位玩家都显示实际连进来的服务器端口，并标出是专属端口还是主端口。多端口分配卡片新增「端口使用情况」：已分配的端口、对应玩家和房间、可用数量、无法监听的端口。
+- QQ 消息模板改为完整编辑器，排版完全由你自己写：
+  - 三个模板：房间报告、状态命令回复，以及新增的「房间行模板」（`{rooms}` 里每个房间按它写一遍，可以多行；房间没有备注时，含 `{remark}` 的行整行不显示），另可设置没有房间时显示的文字。
+  - 占位符只填原始数据，不带表情和格式：消息里 `{server}` `{count}` `{time}` `{date}` `{rooms}`；房间行里 `{code}`（如 ABCDEF）`{players}` `{max}` `{host}` `{state}` `{public}` `{map}` `{impostors}` `{remark}`。旧的 `{summary}` 仍可用。
+  - Markdown 工具栏（标题、加粗、斜体、删除线、引用、列表、分割线、撤销、重做）、一键插入占位符、全屏编辑，右侧实时预览群里看到的样子（与实际发送同一套渲染，有在线房间时用真实房间）。
+  - 内置默认模板重写：去掉表情，每行都很短，房间信息分行显示（人数、状态、房主、地图、备注各占一行）；以前没改过模板的服务器自动换成新默认，改过的保持原样。
+- 游戏内 `/help` 重新排版：按「所有人 / 房主 / 房主 · QQ 群」分组，每行一条命令加简短说明，适合游戏聊天框的宽度。
+
+#### 📊 公开状态接口
+
+- `GET /api/status`：当前房间数、玩家数、公开房间数、对局中房间数，本次启动以来的连接总数和开房总数，启动时间和运行时长。
+- `GET /api/counts`：只返回 `games`、`players`、`totalConnectedClients`、`totalGames`，字段和旧版服务端的状态接口相同，旧状态页只要改接口地址就能用。
+- 不用登录，只有数量、不含玩家信息，任何网站都能直接读取。
+
+#### 📖 接口文档
+
+新增 [docs/API.md](docs/API.md)：全部 HTTP 接口的地址、权限、参数和返回格式，以及登录方式、日志查询和 QQ 消息模板占位符。
+
+#### 🔌 新接口
+
+`GET /api/status`、`GET /api/counts`、`GET /webadmin/api/eventlogs/dates`、`POST /webadmin/api/eventlogs/query`、`GET /webadmin/api/eventlogs/chatrooms`、`GET /webadmin/api/eventlogs/download`、`GET /webadmin/api/system/monitor`、`POST /webadmin/api/monitor/preview`。`/webadmin/api/monitor` 新增 `roomLineTemplate`、`emptyRoomsText`。`/webadmin/api/players` 新增 `serverPort`、`remotePort`；`/webadmin/api/settings/delta-ports` 新增端口池使用情况。
+
 ### Max-800.3-20261202
 
 上一版本：Max-800.2-20261129-fix2。可在面板「自动更新」一键升级。
@@ -289,6 +335,52 @@
 ---
 
 ## English
+
+### Max-810.0-20261205
+
+Previous version: Max-800.3-20261202. Upgrade in one click from the panel's auto-update page. Upgrading never touches config.json or webadmin_*.json.
+
+#### 🗂 Log center: player, room and chat logs
+
+- Three logs stored separately, one file per day: `logs/players/` (joins and leaves), `logs/rooms/` (created, started, ended, closed) and `logs/chat/`, named by date (e.g. `2026-12-05.jsonl`), one JSON record per line.
+- Every record carries the full picture at that moment: the player's friend code, PUID, FID, IP and port, connection port, platform, version, ping, mods, colour and cosmetics, level, role and task progress; room records carry the room settings and every player.
+- Leaves record the reason (left / network drop / kicked / banned / anti-cheat) and how long the player stayed; game ends record the reason, the winner and the duration.
+- New panel page "Log center" replaces "Connection logs": filter by date, event, room code, player and text, open any row to see every field, and download the day's JSONL file. "Behavior logs" is renamed "In-game actions".
+- The old `chatlog` and `connectlog` folders are no longer written; existing files stay on disk.
+
+#### 💬 New chat messages not showing
+
+Chat used to be saved per "room code_host_game state" folder, so a room was split into different folders before and after the game started, and auto-refresh kept watching the file first opened; commands and filtered messages were never saved. The chat center now shows a whole day's chat per room, with commands, filtered messages, server notices and panel messages labelled.
+
+#### 🖥 Dashboard: system monitor
+
+CPU model and cores, total memory, OS and uptime; live CPU and memory usage, server process usage, network speed, a 3-minute chart and every disk's usage, refreshed every 3 seconds. Works on Windows and Linux.
+
+#### 🎨 Panel redesign
+
+- New look: line icons instead of emoji, tidier tables and forms. Themes: classic light, graphite dark, midnight blue, paper and follow system.
+- Every settings card names the file it is saved in (e.g. `webadmin_ai.json`) and explains each setting; each card has a single "Save all" in its header. AI settings are merged into one card.
+- The Online players port column is now "Connection port": every player shows the server port they actually connected through, tagged as a delta port or the main port. The delta-port card gains a "Port usage" view: leased ports with their player and room, free ports, and ports that could not be bound.
+- The QQ message templates get a full editor and the layout is entirely yours:
+  - Three templates: room report, status reply, and a new "room line" template (`{rooms}` writes it once per room, several lines allowed; lines containing `{remark}` are skipped for rooms without a remark), plus the text shown when there are no rooms.
+  - Placeholders carry raw values only, with no emoji or formatting: `{server}` `{count}` `{time}` `{date}` `{rooms}` in messages; `{code}` (e.g. ABCDEF) `{players}` `{max}` `{host}` `{state}` `{public}` `{map}` `{impostors}` `{remark}` in the room line. The old `{summary}` still works.
+  - A Markdown toolbar (heading, bold, italic, strikethrough, quote, list, divider, undo, redo), one-click placeholders, full-screen editing and a live preview of what the group will see (the same rendering as the real message, using live rooms when there are any).
+  - The built-in default templates are rewritten: no emoji, short lines, each room spread over several lines (players, state, host, map, remark); servers that never changed a template switch to the new default, customised templates are kept.
+- The in-game `/help` is laid out again: grouped into everyone / host / host · QQ group, one command and a short description per line, sized for the game's chat box.
+
+#### 📊 Public status endpoints
+
+- `GET /api/status`: current rooms, players, public rooms and rooms in progress, connections and rooms created since this start, start time and uptime.
+- `GET /api/counts`: just `games`, `players`, `totalConnectedClients` and `totalGames`, named like the older server's status endpoint, so an existing status page only needs its URL changed.
+- No login, counts only (no player data), readable from any website.
+
+#### 📖 API reference
+
+New [docs/API.md](docs/API.md): every HTTP endpoint with its path, access level, parameters and response, plus login, log queries and the QQ template placeholders.
+
+#### 🔌 New endpoints
+
+`GET /api/status`, `GET /api/counts`, `GET /webadmin/api/eventlogs/dates`, `POST /webadmin/api/eventlogs/query`, `GET /webadmin/api/eventlogs/chatrooms`, `GET /webadmin/api/eventlogs/download`, `GET /webadmin/api/system/monitor`, `POST /webadmin/api/monitor/preview`. `/webadmin/api/monitor` adds `roomLineTemplate` and `emptyRoomsText`. `/webadmin/api/players` adds `serverPort` and `remotePort`; `/webadmin/api/settings/delta-ports` adds pool usage.
 
 ### Max-800.3-20261202
 

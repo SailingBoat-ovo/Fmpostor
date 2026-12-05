@@ -115,6 +115,13 @@ namespace Fmpostor.Server.Net.State
         public async ValueTask HandleRemovePlayer(int playerId, DisconnectReason reason, bool skipReserve = false, bool voluntaryLeave = false, bool serverInitiated = false)
         {
             var asKick = serverInitiated && _reconnectConfig.OnlyNetworkDrops;
+            if (_players.TryGetValue(playerId, out var leaving))
+            {
+                // Remembered for the panel's player log (why this player left).
+                leaving.Client.Items[WebAdmin.EventLogService.LeaveReasonKey] =
+                    reason + (voluntaryLeave ? "|voluntary" : "") + (serverInitiated ? "|server" : "");
+            }
+
             var deferred = await PlayerRemove(playerId, fromKick: asKick, skipReserve: skipReserve, voluntaryLeave: voluntaryLeave);
 
             // When the removal was deferred for a possible reconnect, the slot is
@@ -187,6 +194,11 @@ namespace Fmpostor.Server.Net.State
             WriteKickPlayerMessage(message, false, playerId, isBan);
 
             await SendToAllAsync(message);
+            if (_players.TryGetValue(playerId, out var kicked))
+            {
+                kicked.Client.Items[WebAdmin.EventLogService.LeaveReasonKey] = (isBan ? "Banned" : "Kicked") + "|server";
+            }
+
             await PlayerRemove(playerId, isBan, fromKick: true);
 
             // Remove the player from everyone's game.

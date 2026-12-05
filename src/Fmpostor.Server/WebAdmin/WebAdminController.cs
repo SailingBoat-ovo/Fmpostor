@@ -44,7 +44,7 @@ public class WebAdminController : ControllerBase
     private readonly UpdateService _update;
     private readonly ILogger<WebAdminController> _logger;
 
-    private static readonly string PluginVersion = "Max-800.3-20261202";
+    private static readonly string PluginVersion = "Max-810.0-20261205";
 
     public WebAdminController(
         GameTrackerService tracker,
@@ -255,6 +255,8 @@ public class WebAdminController : ControllerBase
                 pingIsUpperBound = p.PingIsUpperBound,
                 pingExact = p.PingIsExact,
                 DeltaPort = p.DeltaPort,
+                p.ServerPort,
+                p.RemotePort,
                 p.GameVersion,
                 p.Platform,
                 p.Mods,
@@ -1567,7 +1569,44 @@ public class WebAdminController : ControllerBase
             return Unauthorized(new { success = false, message = "Not authenticated." });
 
         var s = _settingsService.GetDeltaPorts();
-        return Ok(new { success = true, enabled = s.Enabled, start = s.Start, end = s.End, poolActive = _portPool.IsEnabled });
+        var status = _portPool.GetStatus();
+
+        // Who is on which port right now: online players by their connection port.
+        var online = _tracker.GetGames()
+            .SelectMany(g => g.Players.Select(p => new { g.Code, p.PlayerName, p.ProductUserId, p.ServerPort, p.IsConnected }))
+            .ToList();
+        var leases = status.Leases.Select(l =>
+        {
+            var on = online.Where(o => o.ServerPort == l.Port).ToList();
+            var name = on.FirstOrDefault()?.PlayerName
+                       ?? online.FirstOrDefault(o => !string.IsNullOrEmpty(o.ProductUserId) && o.ProductUserId == l.Puid)?.PlayerName
+                       ?? string.Empty;
+            return new
+            {
+                port = l.Port,
+                puid = l.Puid,
+                playerName = name,
+                rooms = on.Select(o => o.Code).Distinct().ToList(),
+                connections = l.Connections,
+                allocatedAt = new DateTimeOffset(DateTime.SpecifyKind(l.AllocatedAt, DateTimeKind.Utc)),
+            };
+        }).ToList();
+
+        return Ok(new
+        {
+            success = true,
+            enabled = s.Enabled,
+            start = s.Start,
+            end = s.End,
+            poolActive = _portPool.IsEnabled,
+            listenPort = status.ListenPort,
+            total = Math.Max(0, status.End - status.Start + 1 - (status.ListenPort >= status.Start && status.ListenPort <= status.End ? 1 : 0)),
+            available = status.Available,
+            unusablePorts = status.UnusablePorts,
+            leases,
+            onMainPort = online.Count(o => o.ServerPort == status.ListenPort),
+            onDeltaPort = online.Count(o => o.ServerPort != status.ListenPort),
+        });
     }
 
     /// <summary>
@@ -2433,6 +2472,10 @@ public class WebAdminController : ControllerBase
             statusReplyTemplate = s.StatusReplyTemplate,
             defaultRoomReportTemplate = RoomMonitorService.DefaultRoomReportTemplateFor(s),
             defaultStatusReplyTemplate = RoomMonitorService.DefaultStatusReplyTemplateFor(s),
+            roomLineTemplate = s.RoomLineTemplate,
+            defaultRoomLineTemplate = QqMessages.DefaultRoomLineTemplate(s.MessageFormat),
+            emptyRoomsText = s.EmptyRoomsText,
+            defaultEmptyRoomsText = QqMessages.DefaultEmptyRoomsText,
             // Turbo-650: 状态命令（默认 #在线状态，可配置多个；未配置返回生效默认）
             statusTriggers = RoomMonitorService.StatusTriggerList(s),
             defaultStatusTriggers = RoomMonitorService.DefaultStatusTriggers,
@@ -2449,8 +2492,8 @@ public class WebAdminController : ControllerBase
             messageFormat = QqMessages.NormalizeFormat(s.MessageFormat),
             defaultTemplates = new
             {
-                markdown = new { roomReport = QqMessages.DefaultRoomReportTemplate(QqMessages.FormatMarkdown), statusReply = QqMessages.DefaultStatusReplyTemplate(QqMessages.FormatMarkdown) },
-                plain = new { roomReport = QqMessages.DefaultRoomReportTemplate(QqMessages.FormatPlain), statusReply = QqMessages.DefaultStatusReplyTemplate(QqMessages.FormatPlain) },
+                markdown = new { roomReport = QqMessages.DefaultRoomReportTemplate(QqMessages.FormatMarkdown), statusReply = QqMessages.DefaultStatusReplyTemplate(QqMessages.FormatMarkdown), roomLine = QqMessages.DefaultRoomLineTemplate(QqMessages.FormatMarkdown) },
+                plain = new { roomReport = QqMessages.DefaultRoomReportTemplate(QqMessages.FormatPlain), statusReply = QqMessages.DefaultStatusReplyTemplate(QqMessages.FormatPlain), roomLine = QqMessages.DefaultRoomLineTemplate(QqMessages.FormatPlain) },
             },
             // 最近通过插件发过命令的群(会话 ID), 面板上可以一键加入推送会话。
             seenSessions = _roomMonitor.SeenSessions(),
@@ -2480,6 +2523,13 @@ public class WebAdminController : ControllerBase
             string? name = body.TryGetProperty("serverName", out var sn) ? sn.GetString() : null;
             string? reportTpl = body.TryGetProperty("roomReportTemplate", out var rt) ? rt.GetString() : null;
             string? statusTpl = body.TryGetProperty("statusReplyTemplate", out var st) ? st.GetString() : null;
+            string? lineTpl = body.TryGetProperty("roomLineTemplate", out var lt) ? lt.GetString() : null;
+            string? emptyText = body.TryGetProperty("emptyRoomsText", out var et) ? et.GetString() : null;
+            if ((reportTpl?.Length ?? 0) > 4000 || (statusTpl?.Length ?? 0) > 4000 || (lineTpl?.Length ?? 0) > 1000 || (emptyText?.Length ?? 0) > 200)
+            {
+                return Ok(new { success = false, message = "模板太长：消息模板最多 4000 字，房间行模板最多 1000 字，无房间文字最多 200 字。" });
+            }
+
             List<string>? statusTriggers = body.TryGetProperty("statusTriggers", out var tg) ? tg.Deserialize<List<string>>() : null;
             List<string>? Cmds(string key) => body.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Array ? v.Deserialize<List<string>>() : null;
             var helpCmds = Cmds("helpCommands");
@@ -2510,6 +2560,7 @@ public class WebAdminController : ControllerBase
 
             _roomMonitor.UpdateSettings(enabled, url, token, sessions, name, reportTpl, statusTpl, statusTriggers,
                 helpCmds, subCmds, unsubCmds, sidCmds, messageFormat);
+            _roomMonitor.UpdateRoomLineTemplates(lineTpl, emptyText);
             _logService.AddLog("monitor_settings", "Updated room monitor settings", GetClientIp());
 
             // 设置照样保存, 但地址明显填错时把原因带回面板提醒管理员。
@@ -2550,6 +2601,33 @@ public class WebAdminController : ControllerBase
 
         var (ok, detail) = await _roomMonitor.SendTestAsync(session!, _roomMonitor.BuildTestMessage());
         return Ok(new { success = ok, message = ok ? "已发送到 " + session : "发送失败：" + detail });
+    }
+
+    /// <summary>
+    ///     POST /webadmin/api/monitor/preview — render a QQ message template exactly as it would be sent.
+    ///     Body {"kind":"report"|"status"|"rows","template":"...","roomLineTemplate":"...","emptyRoomsText":"...",
+    ///     "format":"markdown"|"plain","serverName":"..."}. "rows" renders only the room list.
+    /// </summary>
+    [HttpPost("api/monitor/preview")]
+    public IActionResult PreviewMonitorTemplate([FromBody] JsonElement body)
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+            return Unauthorized(new { success = false, message = "Not authenticated." });
+
+        static string? Str(JsonElement b, string name) =>
+            b.ValueKind == JsonValueKind.Object && b.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
+
+        var template = Str(body, "template") ?? "";
+        if (template.Length > 4000)
+            return BadRequest(new { success = false, message = "模板太长（最多 4000 字）。" });
+
+        var kind = Str(body, "kind");
+        var roomReport = !string.Equals(kind, "status", StringComparison.OrdinalIgnoreCase);
+        var roomsOnly = string.Equals(kind, "rows", StringComparison.OrdinalIgnoreCase);
+        var (text, sample) = _roomMonitor.Preview(Str(body, "format"), template, roomReport, Str(body, "serverName"),
+            Str(body, "roomLineTemplate"), Str(body, "emptyRoomsText"), roomsOnly);
+        return Ok(new { success = true, text, sample, format = QqMessages.NormalizeFormat(Str(body, "format") ?? _roomMonitor.GetSettings().MessageFormat) });
     }
 
     /// <summary>POST /webadmin/api/monitor/bridge-token — generate a new bridge token (admin).</summary>

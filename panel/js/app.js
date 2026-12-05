@@ -1,6 +1,6 @@
 /* ============================================
    帆船 Impostor Server 管理面板 - App
-   Version: Max-800.3-20261202
+   Version: Max-810.0-20261205
    安全加固：esc() 属性安全化、Agent 操作确认与消毒、
    默认 HTTPS、密码强度、XSS 字段转义补全
    ============================================ */
@@ -394,9 +394,14 @@ function renderPlayers(pl) {
     const ping = hasPing
       ? '<span style="color:' + (p.pingMs < 80 ? '#22c55e' : p.pingMs < 150 ? '#f59e0b' : '#ef4444') + ';font-weight:600;" title="' + pingSource + '">' + p.pingMs + ' ms</span>'
       : '<span style="color:var(--text-muted);" title="暂无可用延迟采样，或该连接已断开（正在保槽等待重连）">-</span>';
-    const port = p.deltaPort > 0
-      ? '<span style="font-family:monospace;font-size:12px;color:var(--accent);font-weight:600;" title="Delta 专属端口">' + p.deltaPort + '</span>'
-      : '<span style="color:var(--text-muted);font-size:12px;">-</span>';
+    // 连接端口：玩家实际连进来的服务器 UDP 端口。专属端口 = Delta 端口池分配的；主端口 = config.json 的 ListenPort。
+    const srvPort = p.serverPort || p.deltaPort || 0;
+    const remote = p.remotePort ? '玩家端源端口 ' + p.remotePort : '';
+    const port = !srvPort
+      ? '<span style="color:var(--text-muted);font-size:12px;">-</span>'
+      : p.deltaPort > 0
+        ? '<span class="port-cell" title="Delta 专属端口：登录时为该玩家单独分配' + (remote ? '；' + remote : '') + '"><b>' + srvPort + '</b><span class="port-tag port-delta">专属</span></span>'
+        : '<span class="port-cell" title="主端口：该玩家没有拿到专属端口（端口池关闭 / 已满 / 客户端没走 HTTP 匹配）' + (remote ? '；' + remote : '') + '"><b>' + srvPort + '</b><span class="port-tag port-main">主端口</span></span>';
     const mods = (p.mods && p.mods.length)
       ? p.mods.map(m => '<span class="badge badge-purple" style="font-size:11px;margin:1px;">' + esc(m) + '</span>').join('')
       : '<span style="color:var(--text-muted);font-size:12px;">无</span>';
@@ -499,7 +504,8 @@ async function sendBatchMsg() {
 
 function renderBans(bans) {
   const tb = $('bansBody');
-  if (!bans || bans.length === 0) { tb.innerHTML = '<tr><td colspan="10"><div class="empty-state"><h3>没有封禁记录</h3></div></td></tr>'; return; }
+  if (!Array.isArray(bans)) return;   // 服务器暂时连不上时 api() 返回的是错误对象，保留表格原样
+  if (bans.length === 0) { tb.innerHTML = '<tr><td colspan="10"><div class="empty-state"><h3>没有封禁记录</h3></div></td></tr>'; return; }
   tb.innerHTML = bans.map(b => '<tr><td>' + b.id + '</td><td>' + esc(b.playerName || '-') + '</td>' +
     '<td style="font-family:monospace;font-size:11px;color:var(--text-muted)">' + esc(b.puid || '-') + '</td>' +
     '<td style="font-family:monospace;font-size:12px;color:var(--text-muted)">' + esc(b.friendCode || '-') + '</td>' +
@@ -608,7 +614,7 @@ async function loadSettings() {
   const d = await api('GET', '/api/settings');
   if (!d) return;
   $('setUsername').textContent = d.username || '-'; $('setRole').textContent = d.role === 'admin' ? '管理员' : '用户'; $('setVersion').textContent = d.version || '-';
-  $('versionDisplay').textContent = d.version || '-'; $('userDisplay').textContent = '👤 ' + (d.username || state.user);
+  $('versionDisplay').textContent = d.version || '-'; $('userDisplay').textContent = (d.username || state.user);
   if (d.isAdmin && d.users) { $('userManagementSection').style.display = 'block'; renderUsers(d.users, d.username); }
   else { $('userManagementSection').style.display = 'none'; }
   loadDeltaPortSettings();
@@ -879,7 +885,7 @@ async function removeGameCode(code) {
 
 async function updateCodesSettings() {
   const d = await api('POST', '/api/codes/settings', { enabled: $('codesEnabled').checked });
-  if (d && !d.success) toast(d.message, 'error');
+  if (d) toast(d.success ? '房间码池设置已保存' : d.message, d.success ? 'success' : 'error');
 }
 
 // ============== DELTA PORTS (multi-port) ==============
@@ -889,9 +895,40 @@ async function loadDeltaPortSettings() {
   $('deltaEnabled').value = d.enabled ? 'true' : 'false';
   $('deltaStart').value = d.start;
   $('deltaEnd').value = d.end;
-  $('deltaStatus').textContent = d.poolActive
-    ? '✅ 端口池运行中（' + d.start + ' - ' + d.end + '）'
-    : '⏸ 端口池未启用（' + (d.enabled ? '范围无效' : '已关闭') + '）';
+  renderDeltaPortStatus(d);
+}
+
+function renderDeltaPortStatus(d) {
+  const leases = d.leases || [];
+  const used = leases.length;
+  const head = d.poolActive
+    ? '<span class="badge badge-green">运行中</span> 端口池 ' + d.start + ' – ' + d.end
+    : '<span class="badge badge-gray">未启用</span> ' + (d.enabled ? '端口范围无效' : '端口池已关闭，所有玩家走主端口');
+  const stats = [
+    ['主端口', d.listenPort ?? '-'],
+    ['池内端口', d.total ?? '-'],
+    ['已分配', used],
+    ['可用', d.available ?? '-'],
+    ['走专属端口在线', d.onDeltaPort ?? 0],
+    ['走主端口在线', d.onMainPort ?? 0],
+  ].map(x => '<div class="port-stat"><span>' + x[0] + '</span><b>' + x[1] + '</b></div>').join('');
+  const bad = (d.unusablePorts || []).length
+    ? '<div class="hint" style="color:var(--danger,#ef4444);">无法监听（被其他程序占用，已移出端口池）：' + d.unusablePorts.join('、') + '</div>'
+    : '';
+  const rows = leases.length
+    ? leases.map(l => '<tr><td style="font-family:monospace;font-weight:600;">' + l.port + '</td>' +
+        '<td>' + (l.playerName ? esc(l.playerName) : '<span style="color:var(--text-muted)">-</span>') + '</td>' +
+        '<td>' + ((l.rooms || []).map(esc).join('、') || '<span style="color:var(--text-muted)">-</span>') + '</td>' +
+        '<td style="font-family:monospace;font-size:12px;color:var(--text-muted);">' + esc(l.puid || '-') + '</td>' +
+        '<td>' + (l.connections > 0
+          ? '<span class="badge badge-green">连接中 ×' + l.connections + '</span>'
+          : '<span class="badge badge-orange" title="没有连接时保留 5 分钟，方便断线重连回到同一个端口">空闲，5 分钟内回收</span>') + '</td>' +
+        '<td style="font-size:12px;color:var(--text-muted);">' + new Date(l.allocatedAt).toLocaleString() + '</td></tr>').join('')
+    : '<tr><td colspan="6"><div class="empty-state"><h3>当前没有分配出去的专属端口</h3></div></td></tr>';
+  $('deltaStatus').innerHTML =
+    '<div style="margin-bottom:8px;">' + head + ' <button class="btn btn-secondary btn-xs" style="margin-left:8px;" onclick="loadDeltaPortSettings()">刷新</button></div>' +
+    '<div class="port-stats">' + stats + '</div>' + bad +
+    '<div class="table-wrap" style="margin-top:10px;"><table><thead><tr><th>端口</th><th>玩家</th><th>房间</th><th>PUID</th><th>状态</th><th>分配时间</th></tr></thead><tbody>' + rows + '</tbody></table></div>';
 }
 
 async function saveDeltaPorts() {
@@ -1312,10 +1349,14 @@ async function loadMonitorSettings() {
   window._monitorDefaults = {
     defaultRoomReportTemplate: d.defaultRoomReportTemplate || '',
     defaultStatusReplyTemplate: d.defaultStatusReplyTemplate || '',
+    defaultRoomLineTemplate: d.defaultRoomLineTemplate || '',
     defaultStatusTriggers: (d.defaultStatusTriggers && d.defaultStatusTriggers.length ? d.defaultStatusTriggers : ['#在线状态']).join(','),
   };
   $('monitorRoomReportTemplate').value = d.roomReportTemplate || d.defaultRoomReportTemplate || '';
   $('monitorStatusReplyTemplate').value = d.statusReplyTemplate || d.defaultStatusReplyTemplate || '';
+  $('monitorRoomLineTemplate').value = d.roomLineTemplate || d.defaultRoomLineTemplate || '';
+  $('monitorEmptyRoomsText').value = d.emptyRoomsText || '';
+  $('monitorEmptyRoomsText').placeholder = d.defaultEmptyRoomsText || '暂时没有在线房间';
   $('monitorStatusTriggers').value = (d.statusTriggers && d.statusTriggers.length ? d.statusTriggers : (d.defaultStatusTriggers || ['#在线状态'])).join(',');
   // 全部群命令与消息排版
   const cmds = d.commands || {};
@@ -1354,9 +1395,11 @@ function onMonitorFormatChange() {
   };
   swap('monitorRoomReportTemplate', 'roomReport');
   swap('monitorStatusReplyTemplate', 'statusReply');
+  swap('monitorRoomLineTemplate', 'roomLine');
   if (window._monitorDefaults) {
     window._monitorDefaults.defaultRoomReportTemplate = to.roomReport || window._monitorDefaults.defaultRoomReportTemplate;
     window._monitorDefaults.defaultStatusReplyTemplate = to.statusReply || window._monitorDefaults.defaultStatusReplyTemplate;
+    window._monitorDefaults.defaultRoomLineTemplate = to.roomLine || window._monitorDefaults.defaultRoomLineTemplate;
   }
   window._monitorFormat = $('monitorMessageFormat').value;
 }
@@ -1425,6 +1468,8 @@ async function saveMonitorSettings() {
     messageFormat: $('monitorMessageFormat').value,
     roomReportTemplate: $('monitorRoomReportTemplate').value,
     statusReplyTemplate: $('monitorStatusReplyTemplate').value,
+    roomLineTemplate: $('monitorRoomLineTemplate').value,
+    emptyRoomsText: $('monitorEmptyRoomsText').value.trim(),
   });
   if (!d) return;
   if (d.success && d.warning) { toast('已保存，但设置可能有问题：' + d.warning, 'error'); return; }
@@ -3373,7 +3418,7 @@ function enterPanel(username, role, server) {
   localStorage.setItem('webpanel_last_user', username);
   $('loginScreen').style.display = 'none'; $('app').style.display = 'block';
   $('headerInfo').textContent = isEmbedded ? '帆船 Impostor Server' : ('已连接 ' + server);
-  $('userDisplay').textContent = '👤 ' + username; $('versionDisplay').textContent = '-';
+  $('userDisplay').textContent = username; $('versionDisplay').textContent = '-';
   const dot = $('connDot'); if (dot) dot.classList.remove('off');
   switchTab('games');
   refreshAll();

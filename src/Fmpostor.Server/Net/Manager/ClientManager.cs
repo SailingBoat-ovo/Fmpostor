@@ -186,6 +186,7 @@ namespace Fmpostor.Server.Net.Manager
             if (deltaPort > 0)
             {
                 client.Items["DeltaPort"] = deltaPort;
+                client.Items["ConnPort"] = deltaPort;   // kept after disconnect, for the panel and logs
                 _portPool.AttachConnection(deltaPort);
             }
 
