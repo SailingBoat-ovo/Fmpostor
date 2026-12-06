@@ -50,6 +50,8 @@ public sealed class StatusController : ControllerBase
                 waiting = games.Count - playing,
                 playing,
                 publicRooms = games.Count(g => g.IsPublic),
+                broadcastOffRooms = rooms.Count(r => !r.Broadcast),
+                listedRooms = rooms.Count(r => !r.Hidden),
                 connectedClients = _stats.ConnectedClients(),
                 inPps = traffic.InPps,
                 outPps = traffic.OutPps,
@@ -72,6 +74,8 @@ public sealed class StatusController : ControllerBase
                 impostors = r.Impostors,
                 remark = r.Remark,
                 hidden = r.Hidden,
+                @public = r.Public,
+                broadcast = r.Broadcast,
             }),
             system = _stats.SystemInfo(),
             history = history

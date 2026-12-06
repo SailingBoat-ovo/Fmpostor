@@ -65,7 +65,7 @@ public sealed class ServerStatsService : IEventListener, IHostedService, IDispos
 
     public sealed record Traffic(double InPps, double OutPps, double InKbps, double OutKbps);
 
-    public sealed record RoomInfo(string Code, string Host, int Players, int Max, string State, string Map, int Impostors, string Remark, bool Hidden);
+    public sealed record RoomInfo(string Code, string Host, int Players, int Max, string State, string Map, int Impostors, string Remark, bool Hidden, bool Public, bool Broadcast);
 
     public DateTimeOffset StartedAt => _startedAt;
 
@@ -119,15 +119,17 @@ public sealed class ServerStatsService : IEventListener, IHostedService, IDispos
     public static bool IsPlaying(IGame g) => g.GameState is GameStates.Starting or GameStates.Started;
 
     /// <summary>
-    ///     Rooms for the public page. Private rooms and rooms whose host turned broadcasts off (/m off)
-    ///     are listed without code, host or remark.
+    ///     Rooms for the public page. Private rooms and rooms whose host turned broadcasts off (#m off)
+    ///     are listed without code, host or remark. Public and Broadcast say which of the two it is;
+    ///     Broadcast follows #m on / #m off live.
     /// </summary>
     public List<RoomInfo> Rooms(IEnumerable<IGame> games)
     {
         var list = new List<RoomInfo>();
         foreach (var g in games)
         {
-            var hidden = !g.IsPublic || !RoomMonitorService.IsBroadcastEnabled(g);
+            var broadcast = RoomMonitorService.IsBroadcastEnabled(g);
+            var hidden = !g.IsPublic || !broadcast;
             var remark = !hidden && g.Items.TryGetValue(RoomMonitorService.RoomRemarkKey, out var r) && r is string s ? s : "";
             list.Add(new RoomInfo(
                 hidden ? "" : g.Code.ToString(),
@@ -138,7 +140,9 @@ public sealed class ServerStatsService : IEventListener, IHostedService, IDispos
                 g.Options.Map.ToString(),
                 g.Options.NumImpostors,
                 remark,
-                hidden));
+                hidden,
+                g.IsPublic,
+                broadcast));
         }
 
         return list.OrderBy(x => x.Hidden).ThenByDescending(x => x.Players).ToList();

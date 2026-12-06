@@ -6,6 +6,22 @@
 
 ## 中文
 
+### Max-821.0-20261206
+
+上一版本：Max-820.0-20261206。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
+
+#### 🪪 修复好友代码偶尔识别不到
+
+- 登录时向网关查好友代码失败（网关慢或短暂连不上）后，在后台重试（5 秒、20 秒、1 分钟、3 分钟后），查到后立即补到玩家当前的连接和身份记录上，不用重启游戏。以前查一次失败，这名玩家直到下次重新登录（重启游戏）都没有好友代码。
+- 后来的开房、搜房、按房号加入不再沿用失败时的占位代码，会先取本地缓存里已查到的真实代码。
+- 玩家进入和离开时都会给身份续期：长对局后断线、直接重连（不重新登录）也能认出身份。
+- 加入房间时客户端自己带的 PUID / 好友代码只用来补空，不能覆盖服务端登录时拿到的身份。
+- 没开多端口分配时只能按 IP 对应身份：登录和游戏连接走了不同出口 IP（移动网络、IPv6）的玩家仍可能对不上，建议开启多端口分配（放行 UDP 22024-22223）。
+
+#### 📊 `/api/status` 显示广播开关
+
+- 每个房间带 `public`（是否公开）和 `broadcast`（广播开关，房主发 `#m on` / `#m off` 后立即变化）；`current` 里新增 `broadcastOffRooms`（关掉广播的房间数）和 `listedRooms`（给出房号的房间数）。字段说明见 [docs/API.md](docs/API.md)。
+
 ### Max-820.0-20261206
 
 上一版本：Max-810.0-20261205。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
@@ -366,6 +382,22 @@ CPU 型号和核心数、内存总量、系统版本、运行时长；实时 CPU
 ---
 
 ## English
+
+### Max-821.0-20261206
+
+Previous version: Max-820.0-20261206. Upgrade in one click from the panel's auto-update page. Upgrading never touches config.json or webadmin_*.json.
+
+#### 🪪 Fixed friend codes occasionally missing
+
+- When the friend-code lookup at login fails (gateway slow or briefly unreachable), it is retried in the background (after 5 s, 20 s, 1 min and 3 min) and the code is put on the player's live connection and identity as soon as it arrives, no game restart needed. Before, one failed lookup left the player without a friend code until the next login (game restart).
+- Later create / search / join-by-code calls no longer keep the placeholder from the failed lookup; they take the real code from the local cache when it is there.
+- Identities are renewed when a player joins and when it leaves, so a direct reconnect after a long game (no new login) is still recognised.
+- The PUID / friend code a client sends with its join request only fill gaps; they can no longer replace the identity the server got at login.
+- Without delta ports identities can only be matched by IP: players whose login and game connection leave from different addresses (mobile networks, IPv6) may still be missed. Enable delta ports (open UDP 22024-22223).
+
+#### 📊 `/api/status` shows the broadcast switch
+
+- Every room carries `public` and `broadcast` (the broadcast switch, changes as soon as the host sends `#m on` / `#m off`); `current` adds `broadcastOffRooms` and `listedRooms`. See [docs/API.md](docs/API.md).
 
 ### Max-820.0-20261206
 

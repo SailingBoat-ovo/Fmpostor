@@ -166,6 +166,10 @@ namespace Fmpostor.Server.Net.Manager
                 client.Items["FriendCode"] = fc;
                 client.Items["Fid"] = identity.Fid;
 
+                // Keep the entries alive while the player is here, so a later reconnect that skips
+                // the HTTP calls (network drop after a long game) still finds them.
+                _identityService.Refresh(identity.Puid, connection.EndPoint.Address, deltaPort);
+
                 _logger.LogInformation(
                     "[加入] {Name} ({Ip}) PUID:{Puid} FID:{Fid} FriendCode:{FC} Port:{Port}",
                     name, clientIp, identity.Puid, identity.Fid, string.IsNullOrEmpty(fc) ? "(auto)" : fc, deltaPort);
@@ -217,6 +221,11 @@ namespace Fmpostor.Server.Net.Manager
             {
                 _portPool.ReleaseConnection(port);
             }
+
+            // The identity stays valid for the full TTL after the player leaves, not after its last
+            // HTTP call, so a reconnect right after a long game is still recognised.
+            var connPort = client.Items.TryGetValue("ConnPort", out var cp) && cp is int p ? p : 0;
+            _identityService.Refresh(client.Puid, client.Connection?.EndPoint?.Address, connPort);
         }
 
         public bool Validate(IClient client)

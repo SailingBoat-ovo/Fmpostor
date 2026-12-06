@@ -91,7 +91,9 @@ public sealed class GamesController : ControllerBase
 
             var ip = ClientIpHelper.GetClientIp(Request, _webAdminConfig.TrustAllProxies, _webAdminConfig.TrustedProxies);
             var existing = _identityService.LookupByPuid(puid);
+            // A placeholder from a failed lookup is not kept: the cache may have the real code by now.
             var friendCode = existing != null && !string.IsNullOrEmpty(existing.FriendCode)
+                                              && !PlayerIdentityService.IsPlaceholderFriendCode(existing.FriendCode)
                 ? existing.FriendCode
                 : TokenController.KnownFriendCode(puid);
 

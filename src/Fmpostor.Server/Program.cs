@@ -208,6 +208,7 @@ namespace Fmpostor.Server
                     services.AddSingleton<LogService>();
                     services.AddSingleton<GameEventHandler>();
                     services.AddSingleton<PlayerIdentityService>();
+                    services.AddSingleton<Fmpostor.Server.Http.FriendCodeRetryService>();
                     services.AddSingleton<ConnectionLogger>();
                     services.AddSingleton<IEventListener>(p => p.GetRequiredService<GameEventHandler>());
 
@@ -417,7 +418,7 @@ namespace Fmpostor.Server
         }
 
         /// <summary>Current build version shown in the startup panel and the web panel.</summary>
-        private const string DisplayVersion = "Max-820.0-20261206";
+        private const string DisplayVersion = "Max-821.0-20261206";
 
         /// <summary>
         ///     Prints the startup panel.

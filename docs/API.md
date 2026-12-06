@@ -42,18 +42,18 @@
 ```json
 {
   "online": true,
-  "version": "Max-820.0-20261206",
+  "version": "Max-821.0-20261206",
   "now": 1796521379,
   "startedAt": 1796440000,
   "uptimeSeconds": 81379,
   "current": {
-    "players": 17, "rooms": 3, "waiting": 2, "playing": 1, "publicRooms": 2, "connectedClients": 21,
+    "players": 17, "rooms": 3, "waiting": 2, "playing": 1, "publicRooms": 2, "broadcastOffRooms": 1, "listedRooms": 1, "connectedClients": 21,
     "inPps": 1530.5, "outPps": 3120.2, "inMbps": 0.84, "outMbps": 2.95
   },
   "totals": { "connections": 1204, "roomsCreated": 311 },
   "rooms": [
-    { "code": "ABCDEF", "host": "小明", "players": 8, "max": 15, "state": "waiting", "map": "Skeld", "impostors": 2, "remark": "新手局", "hidden": false },
-    { "code": "", "host": "", "players": 6, "max": 15, "state": "playing", "map": "Polus", "impostors": 2, "remark": "", "hidden": true }
+    { "code": "ABCDEF", "host": "小明", "players": 8, "max": 15, "state": "waiting", "map": "Skeld", "impostors": 2, "remark": "新手局", "hidden": false, "public": true, "broadcast": true },
+    { "code": "", "host": "", "players": 6, "max": 15, "state": "playing", "map": "Polus", "impostors": 2, "remark": "", "hidden": true, "public": true, "broadcast": false }
   ],
   "system": {
     "os": "linux", "cpuCores": 4, "cpuPercent": 12.5, "processCpuPercent": 3.1,
@@ -75,11 +75,13 @@
 | `current.players` / `rooms` | 当前在房间里的玩家数 / 房间数 |
 | `current.waiting` / `playing` | 等待中 / 正在对局的房间数 |
 | `current.publicRooms` | 公开房间数 |
+| `current.broadcastOffRooms` | 房主用 `#m off` 关掉广播的房间数 |
+| `current.listedRooms` | 给出房号的房间数（公开且广播开着） |
 | `current.connectedClients` | 当前连着服务器的客户端数（包括还没进房间的） |
 | `current.inPps` / `outPps` | 游戏流量：每秒收到 / 发出的包数（最近 10 秒平均） |
 | `current.inMbps` / `outMbps` | 游戏流量带宽 |
 | `totals.connections` / `roomsCreated` | 本次启动以来的游戏连接总数（重连会再算一次）/ 开房总数 |
-| `rooms[]` | 当前房间。`state` 为 `waiting` 或 `playing`；`remark` 是房主用 `#m 备注` 或 `/cdj send 备注` 写的备注。私密房间和房主用 `#m off` 关掉广播的房间 `hidden` 为 `true`，不给出房号、房主和备注 |
+| `rooms[]` | 当前房间。`state` 为 `waiting` 或 `playing`；`remark` 是房主用 `#m 备注` 或 `/cdj send 备注` 写的备注。私密房间和房主用 `#m off` 关掉广播的房间 `hidden` 为 `true`，不给出房号、房主和备注。`public` 表示是否公开房间；`broadcast` 是房间的广播开关，房主发 `#m off` / `#m on` 后立即变化（新房间默认 `true`） |
 | `system` | 服务器资源：CPU 使用率、本进程 CPU、内存、本进程内存、网卡带宽 |
 | `history` | 最近 36 小时，每 5 分钟一行，列顺序见 `columns`。人数、房间、对局、流量取这 5 分钟的峰值；`cpu`、`processCpu` 是千分比（125 = 12.5%）；内存（MB）和网卡带宽（kbps）取平均。服务端没运行的时段没有行，可以据此算在线率。保存在 `logs/status-history.json`，重启后保留 |
 
@@ -89,7 +91,7 @@
 
 #### `GET /webadmin/api/ping` · `GET /webadmin/api/version`
 
-`{"success":true,"message":"pong","time":"..."}` 与 `{"version":"Max-820.0-20261206"}`。
+`{"success":true,"message":"pong","time":"..."}` 与 `{"version":"Max-821.0-20261206"}`。
 
 ### 3. 游戏客户端接口
 
@@ -352,11 +354,13 @@ The answer looks like the example in the Chinese section above.
 | `current.players` / `rooms` | players inside rooms / rooms right now |
 | `current.waiting` / `playing` | rooms waiting / playing |
 | `current.publicRooms` | public rooms |
+| `current.broadcastOffRooms` | rooms whose host turned broadcasts off with `#m off` |
+| `current.listedRooms` | rooms listed with their code (public, broadcast on) |
 | `current.connectedClients` | clients connected right now, including those not in a room yet |
 | `current.inPps` / `outPps` | game traffic: packets received / sent per second (last 10 seconds) |
 | `current.inMbps` / `outMbps` | game traffic bandwidth |
 | `totals.connections` / `roomsCreated` | game connections (a reconnect counts again) / rooms created since this start |
-| `rooms[]` | current rooms. `state` is `waiting` or `playing`; `remark` is the host's `#m` / `/cdj send` note. Private rooms and rooms whose host turned broadcasts off (`#m off`) have `hidden: true` and no code, host or remark |
+| `rooms[]` | current rooms. `state` is `waiting` or `playing`; `remark` is the host's `#m` / `/cdj send` note. Private rooms and rooms whose host turned broadcasts off (`#m off`) have `hidden: true` and no code, host or remark. `public` says whether the room is public; `broadcast` is the room's broadcast switch and changes as soon as the host sends `#m off` / `#m on` (new rooms start at `true`) |
 | `system` | machine load: CPU, server process CPU, memory, server process memory, network bandwidth |
 | `history` | the last 36 hours, one row per 5 minutes, columns as listed in `columns`. Players, rooms, games and traffic are the peak of those 5 minutes; `cpu` and `processCpu` are in tenths of a percent (125 = 12.5%); memory (MB) and network (kbps) are averages. Periods when the server was not running have no rows, so uptime can be derived from the gaps. Stored in `logs/status-history.json`, kept across restarts |
 
@@ -366,7 +370,7 @@ Plain text saying the server is running, with its version.
 
 #### `GET /webadmin/api/ping` · `GET /webadmin/api/version`
 
-`{"success":true,"message":"pong","time":"..."}` and `{"version":"Max-820.0-20261206"}`.
+`{"success":true,"message":"pong","time":"..."}` and `{"version":"Max-821.0-20261206"}`.
 
 ### 3. Game client endpoints
 

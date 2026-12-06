@@ -12,7 +12,7 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-820.0** · 支持 Among Us **19.1** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-821.0** · 支持 Among Us **19.1** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
@@ -152,7 +152,12 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 ### 📝 更新日志
 
-**Max-820.0-20261206**（最新）
+**Max-821.0-20261206**（最新）
+
+- 🪪 修复好友代码偶尔识别不到：网关查询失败后自动重试并补上；身份在进出房间时续期，长对局后重连也能认出
+- 📊 `/api/status` 每个房间显示是否公开和广播开关（跟随 `#m on` / `#m off`）
+
+**Max-820.0-20261206**
 
 - 🆕 支持 Among Us 19.1（电脑版和手机版），与 19.0 互通
 - 📊 公开状态接口 `/api/status` 新增房间列表、游戏流量、服务器资源和 36 小时历史；删除 `/api/counts`
@@ -231,7 +236,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-820.0** · supports Among Us **19.1** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-821.0** · supports Among Us **19.1** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
@@ -354,7 +359,12 @@ Every HTTP endpoint (status, panel, AstrBot bridge) is documented in 👉 **[doc
 
 ### 📝 Changelog
 
-**Max-820.0-20261206** (latest)
+**Max-821.0-20261206** (latest)
+
+- 🪪 Fixed friend codes occasionally missing: failed gateway lookups are retried and filled in; identities are renewed on join and leave, so reconnects after long games are recognised
+- 📊 `/api/status` shows whether each room is public and its broadcast switch (follows `#m on` / `#m off`)
+
+**Max-820.0-20261206**
 
 - 🆕 Among Us 19.1 support (PC and mobile), crossplay with 19.0
 - 📊 Public `/api/status` adds the room list, game traffic, machine load and a 36-hour history; `/api/counts` removed

@@ -180,13 +180,18 @@ namespace Fmpostor.Server.Net
                 {
                     Message01JoinGameC2S.Deserialize(reader, out var gameCode, out var productUserId, out var friendCode);
 
-                    if (!string.IsNullOrEmpty(productUserId))
+                    // Values the client claims here only fill gaps: the identity from the login
+                    // (token exchange) is authoritative and must not be replaced or blanked.
+                    productUserId = WebAdmin.PlayerIdentityService.SanitizeId(productUserId);
+                    if (!string.IsNullOrEmpty(productUserId) && string.IsNullOrWhiteSpace(ProductUserId))
                     {
                         ProductUserId = productUserId;
                         Items["ProductUserId"] = productUserId;
                     }
 
-                    if (!string.IsNullOrEmpty(friendCode))
+                    friendCode = WebAdmin.PlayerIdentityService.SanitizeId(friendCode);
+                    if (!string.IsNullOrEmpty(friendCode) && !FriendCodeFilter.IsPlaceholder(friendCode)
+                        && (string.IsNullOrWhiteSpace(FriendCode) || FriendCodeFilter.IsPlaceholder(FriendCode)))
                     {
                         FriendCode = friendCode;
                         Items["FriendCode"] = friendCode;

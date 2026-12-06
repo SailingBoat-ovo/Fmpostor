@@ -69,14 +69,17 @@ public sealed class TokenController : ControllerBase
     private readonly IDeltaListenerManager _deltaListenerManager;
     private readonly ILogger<TokenController> _logger;
     private readonly WebAdminConfig _webAdminConfig;
+    private readonly FriendCodeRetryService _friendCodeRetry;
 
     public TokenController(
         PlayerIdentityService identityService,
         DeltaPortPoolService portPool,
         IDeltaListenerManager deltaListenerManager,
         ILogger<TokenController> logger,
-        IOptions<WebAdminConfig> webAdminConfig)
+        IOptions<WebAdminConfig> webAdminConfig,
+        FriendCodeRetryService friendCodeRetry)
     {
+        _friendCodeRetry = friendCodeRetry;
         _identityService = identityService;
         _portPool = portPool;
         _deltaListenerManager = deltaListenerManager;
@@ -251,9 +254,29 @@ public sealed class TokenController : ControllerBase
             return fetched;
         }
 
-        // 4. Deterministic fallback so the panel always has something to show.
+        // 4. Deterministic fallback so the panel always has something to show. The lookup is
+        //    retried in the background: the client keeps its matchmaking token and will not log
+        //    in again this session, so without a retry one failed lookup would stick.
         var fallback = PlayerIdentityService.GenerateFriendCode(puid);
-        _logger.LogWarning("[Token] FriendCode fetch failed for PUID={Puid}, using fallback: {Fc}", puid, fallback);
+        if (!string.IsNullOrEmpty(eosToken))
+        {
+            _friendCodeRetry.Schedule(puid, async ct =>
+            {
+                var code = await FetchFromInnerslothAsync(eosToken, puid, ct);
+                if (!string.IsNullOrEmpty(code))
+                {
+                    SaveFriendCodeToCache(puid, code);
+                }
+
+                return code;
+            });
+            _logger.LogWarning("[Token] FriendCode fetch failed for PUID={Puid}, using fallback {Fc} and retrying in the background", puid, fallback);
+        }
+        else
+        {
+            _logger.LogWarning("[Token] FriendCode fetch failed for PUID={Puid} (no EOS token), using fallback: {Fc}", puid, fallback);
+        }
+
         return fallback;
     }
 
@@ -267,14 +290,15 @@ public sealed class TokenController : ControllerBase
         return s.Length <= max ? s : s[..max] + "...";
     }
 
-    private async Task<string?> FetchFromInnerslothAsync(string eosToken, string productUserId)
+    private async Task<string?> FetchFromInnerslothAsync(string eosToken, string productUserId, CancellationToken cancellation = default)
     {
         if (string.IsNullOrEmpty(eosToken))
         {
             return null;
         }
 
-        using var timeoutCts = new CancellationTokenSource(InnerslothRequestTimeout);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellation);
+        timeoutCts.CancelAfter(InnerslothRequestTimeout);
 
         try
         {

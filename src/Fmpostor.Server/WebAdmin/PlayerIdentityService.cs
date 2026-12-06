@@ -186,6 +186,76 @@ public class PlayerIdentityService
         }
     }
 
+    /// <summary>
+    ///     Restarts the TTL of this player's entries (by PUID, and the IP / port entries when they
+    ///     still belong to the same PUID). Called when the player connects and when it leaves, so a
+    ///     reconnect that skips the HTTP calls (network drop after a long game) still finds it.
+    /// </summary>
+    public void Refresh(string? puid, IPAddress? address, int port)
+    {
+        puid = SanitizeId(puid);
+        if (string.IsNullOrEmpty(puid))
+        {
+            return;
+        }
+
+        var now = DateTime.UtcNow;
+        if (_byPuid.TryGetValue(puid, out var byPuid))
+        {
+            _byPuid.TryUpdate(puid, byPuid with { Time = now }, byPuid);
+        }
+
+        var ip = address == null ? string.Empty : NormalizeIpString(address.ToString());
+        if (!string.IsNullOrEmpty(ip) && _byIp.TryGetValue(ip, out var byIp)
+            && string.Equals(byIp.Puid, puid, StringComparison.OrdinalIgnoreCase))
+        {
+            _byIp.TryUpdate(ip, byIp with { Time = now }, byIp);
+        }
+
+        if (port > 0 && _byPort.TryGetValue(port, out var byPort)
+            && string.Equals(byPort.Puid, puid, StringComparison.OrdinalIgnoreCase))
+        {
+            _byPort.TryUpdate(port, byPort with { Time = now }, byPort);
+        }
+    }
+
+    /// <summary>
+    ///     A friend code arrived late (the lookup at login failed and a retry succeeded): put it
+    ///     into every entry of this PUID so the next join gets it too.
+    /// </summary>
+    public void UpdateFriendCode(string puid, string friendCode)
+    {
+        puid = SanitizeId(puid);
+        friendCode = SanitizeId(friendCode);
+        if (string.IsNullOrEmpty(puid) || string.IsNullOrEmpty(friendCode))
+        {
+            return;
+        }
+
+        static bool Owns(IdentityEntry e, string p) => string.Equals(e.Puid, p, StringComparison.OrdinalIgnoreCase);
+
+        if (_byPuid.TryGetValue(puid, out var byPuid))
+        {
+            _byPuid.TryUpdate(puid, byPuid with { FriendCode = friendCode }, byPuid);
+        }
+
+        foreach (var kv in _byIp)
+        {
+            if (Owns(kv.Value, puid))
+            {
+                _byIp.TryUpdate(kv.Key, kv.Value with { FriendCode = friendCode }, kv.Value);
+            }
+        }
+
+        foreach (var kv in _byPort)
+        {
+            if (Owns(kv.Value, puid))
+            {
+                _byPort.TryUpdate(kv.Key, kv.Value with { FriendCode = friendCode }, kv.Value);
+            }
+        }
+    }
+
     public IdentityEntry? LookupByPort(int port)
     {
         if (port <= 0)
