@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
+using Fmpostor.Api.Games;
 using Fmpostor.Api.Games.Managers;
 using Fmpostor.Api.Innersloth;
 using Fmpostor.Api.Net;
@@ -19,6 +20,10 @@ public class GameInfo
     public int PlayerCount { get; set; }
     public string GameState { get; set; } = "";
     public bool IsPublic { get; set; }
+
+    /// <summary>The room's QQ group broadcast switch (#m on / #m off, or the panel).</summary>
+    public bool Broadcast { get; set; }
+
     public string HostName { get; set; } = "";
 
     /// <summary>
@@ -115,6 +120,52 @@ public class GameTrackerService
 
     public int TotalPlayers => _gameManager.Games.Sum(g => g.PlayerCount);
 
+    /// <summary>Live rooms whose code is in <paramref name="codes" /> (case-insensitive).</summary>
+    private List<IGame> FindGames(IEnumerable<string> codes)
+    {
+        var wanted = new HashSet<string>(codes.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()), StringComparer.OrdinalIgnoreCase);
+        return _gameManager.Games.Where(g => wanted.Contains(g.Code.Code)).ToList();
+    }
+
+    /// <summary>
+    ///     Makes rooms public or private, exactly as if the host had flipped the switch in the
+    ///     lobby (everyone in the room is told). Returns the codes that were changed.
+    /// </summary>
+    public async Task<List<string>> SetPublicAsync(IEnumerable<string> codes, bool isPublic)
+    {
+        var changed = new List<string>();
+        foreach (var game in FindGames(codes))
+        {
+            if (game.IsPublic == isPublic)
+            {
+                continue;
+            }
+
+            await game.SetPrivacyAsync(isPublic);
+            changed.Add(game.Code.Code);
+        }
+
+        return changed;
+    }
+
+    /// <summary>Turns the rooms' QQ group broadcast on or off, like the host's #m on / #m off.</summary>
+    public List<string> SetBroadcast(IEnumerable<string> codes, bool enabled)
+    {
+        var changed = new List<string>();
+        foreach (var game in FindGames(codes))
+        {
+            if (RoomMonitorService.IsBroadcastEnabled(game) == enabled)
+            {
+                continue;
+            }
+
+            game.Items[RoomMonitorService.BroadcastEnabledKey] = enabled;
+            changed.Add(game.Code.Code);
+        }
+
+        return changed;
+    }
+
     public IEnumerable<GameInfo> GetGames()
     {
         return _gameManager.Games.Select(g => new GameInfo
@@ -124,6 +175,7 @@ public class GameTrackerService
             PlayerCount = g.PlayerCount,
             GameState = g.GameState.ToString(),
             IsPublic = g.IsPublic,
+            Broadcast = RoomMonitorService.IsBroadcastEnabled(g),
             HostName = g.Host?.Client.Name ?? "Unknown",
             ReconnectArmed = g.IsReconnectArmed,
             ReconnectReservedSlots = g.ReconnectReservedSlots,

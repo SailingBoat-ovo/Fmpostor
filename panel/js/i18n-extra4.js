@@ -3,6 +3,10 @@
 // 键 = 简体原文（app.js 动态渲染的纯文本）。
 (function () {
   var TW = {
+    '公开 / 私密': '公開 / 私密', 'QQ 广播': 'QQ 廣播', '设为私密': '設為私密', '设为公开': '設為公開',
+    '关闭广播': '關閉廣播', '开启广播': '開啟廣播', '已设为公开': '已設為公開', '已设为私密': '已設為私密',
+    '已开启 QQ 广播': '已開啟 QQ 廣播', '已关闭 QQ 广播': '已關閉 QQ 廣播', '开启': '開啟', '关闭': '關閉',
+    '实时查看与批量管理所有活跃房间（5 秒自动刷新）。“公开 / 私密”与房主在大厅里切换的效果相同；“QQ 广播”与房主的 #m on / #m off 相同，关掉后房间不推送到 QQ 群，公开状态接口也不给出房号。': '即時查看與批次管理所有活躍房間（5 秒自動重新整理）。「公開 / 私密」與房主在大廳切換的效果相同；「QQ 廣播」與房主的 #m on / #m off 相同，關閉後房間不推送到 QQ 群，公開狀態介面也不給出房號。',
     '⬆ 更新': '⬆ 更新', '检查更新': '檢查更新', '正在检查更新...': '正在檢查更新...',
     '当前已是最新版本': '當前已是最新版本', '检查更新失败': '檢查更新失敗',
     '当前版本': '當前版本', '最新版本': '最新版本', '更新日志': '更新日誌',
@@ -42,6 +46,10 @@
     "面板上下文按面板账号分开保存，普通对话与 Agent 任务互不干扰；玩家可在游戏里发送 #aichat clear 清空自己的上下文。上下文只保存在内存中，服务端重启后清空。": "面板上下文按面板帳號分開保存，一般對話與 Agent 任務互不干擾；玩家可在遊戲裡傳送 #aichat clear 清空自己的上下文。上下文只保存在記憶體中，伺服器重啟後清空。"
   };
   var EN = {
+    '公开 / 私密': 'Public / Private', 'QQ 广播': 'QQ broadcast', '设为私密': 'Make private', '设为公开': 'Make public',
+    '关闭广播': 'Turn off', '开启广播': 'Turn on', '已设为公开': 'is now public', '已设为私密': 'is now private',
+    '已开启 QQ 广播': 'QQ broadcast on', '已关闭 QQ 广播': 'QQ broadcast off', '开启': 'On', '关闭': 'Off',
+    '实时查看与批量管理所有活跃房间（5 秒自动刷新）。“公开 / 私密”与房主在大厅里切换的效果相同；“QQ 广播”与房主的 #m on / #m off 相同，关掉后房间不推送到 QQ 群，公开状态接口也不给出房号。': "Live view and batch management of all active rooms (refreshes every 5 s). Public / Private works like the host's lobby switch; QQ broadcast works like the host's #m on / #m off: when off, the room is not pushed to QQ groups and the public status endpoint hides its code.",
     '⬆ 更新': '⬆ Update', '检查更新': 'Check updates', '正在检查更新...': 'Checking for updates...',
     '当前已是最新版本': 'You are on the latest version', '检查更新失败': 'Update check failed',
     '当前版本': 'Current version', '最新版本': 'Latest version', '更新日志': 'Release notes',

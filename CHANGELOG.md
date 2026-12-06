@@ -22,6 +22,13 @@
 
 - 每个房间带 `public`（是否公开）和 `broadcast`（广播开关，房主发 `#m on` / `#m off` 后立即变化）；`current` 里新增 `broadcastOffRooms`（关掉广播的房间数）和 `listedRooms`（给出房号的房间数）。字段说明见 [docs/API.md](docs/API.md)。
 
+#### 🎛 面板：房间公开 / 私密与 QQ 广播开关
+
+- 「游戏房间」页每个房间显示是公开还是私密、QQ 广播是开是关，管理员可以直接切换：
+  - 「设为公开 / 设为私密」与房主在大厅里切换相同，房间里的玩家会同步看到。
+  - 「开启广播 / 关闭广播」与房主的 `#m on` / `#m off` 相同，`/api/status` 立即跟着变。
+- 普通账号只能看状态，看不到切换按钮。新接口 `/webadmin/api/games/visibility` 和 `/webadmin/api/games/broadcast`（仅管理员）。
+
 ### Max-820.0-20261206
 
 上一版本：Max-810.0-20261205。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
@@ -398,6 +405,13 @@ Previous version: Max-820.0-20261206. Upgrade in one click from the panel's auto
 #### 📊 `/api/status` shows the broadcast switch
 
 - Every room carries `public` and `broadcast` (the broadcast switch, changes as soon as the host sends `#m on` / `#m off`); `current` adds `broadcastOffRooms` and `listedRooms`. See [docs/API.md](docs/API.md).
+
+#### 🎛 Panel: room public / private and QQ broadcast switches
+
+- The Games page shows whether each room is public or private and whether its QQ broadcast is on, and admins can switch both:
+  - Make public / Make private works like the host's lobby switch; players in the room see it change.
+  - Turn on / Turn off works like the host's `#m on` / `#m off`; `/api/status` follows at once.
+- Other accounts see the state only, without the buttons. New admin-only endpoints `/webadmin/api/games/visibility` and `/webadmin/api/games/broadcast`.
 
 ### Max-820.0-20261206
 

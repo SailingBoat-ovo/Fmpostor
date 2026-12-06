@@ -141,7 +141,9 @@
 | GET | `/api/stats` | 登录 | | 房间数、在线人数 |
 | GET | `/api/dashboard` | 登录 | | 数据大屏的全部统计 |
 | GET | `/api/players` | 登录 | | 在线玩家**数组**：`clientId`、`playerName`、`ipAddress`、`friendCode`、`fid`、`productUserId`、`gameCode`、`isHost`、`isConnected`、`pingMs`、`deltaPort`（专属端口，0 = 没有）、`serverPort`（实际连接的服务器端口）、`remotePort`（玩家端源端口）、`platform`、`gameVersion`、`mods` |
-| GET | `/api/games` | 登录 | | 房间**数组**：房间号、人数、状态、房主、玩家列表 |
+| GET | `/api/games` | 登录 | | 房间**数组**：房间号、人数、状态、房主、`isPublic`（是否公开）、`broadcast`（QQ 广播开关） |
+| POST | `/api/games/visibility` | 管理员 | `gameCodes[]`（或 `gameCode`）、`isPublic` | 把房间设为公开 / 私密，与房主在大厅里切换相同；返回 `changed[]`（实际改动的房号） |
+| POST | `/api/games/broadcast` | 管理员 | `gameCodes[]`（或 `gameCode`）、`enabled` | 房间的 QQ 广播开关，与房主的 `#m on` / `#m off` 相同；返回 `changed[]` |
 | POST | `/api/kick` | 管理员 | `clientId`、`reason` | 踢出玩家 |
 | POST | `/api/kick/batch` | 管理员 | `clientIds[]`、`gameCodes[]`、`reason` | 批量踢出玩家，或踢出整个房间的所有人 |
 | POST | `/api/ban` | 管理员 | `clientId` | 封禁在线玩家（按好友码、PUID、FID、IP） |
@@ -420,7 +422,9 @@ All paths below start with `/webadmin`. In "Parameters", `?x` is a query paramet
 | GET | `/api/stats` | login | | room and player counts |
 | GET | `/api/dashboard` | login | | every dashboard statistic |
 | GET | `/api/players` | login | | **array** of online players: `clientId`, `playerName`, `ipAddress`, `friendCode`, `fid`, `productUserId`, `gameCode`, `isHost`, `isConnected`, `pingMs`, `deltaPort` (dedicated port, 0 = none), `serverPort` (server port actually used), `remotePort` (player's source port), `platform`, `gameVersion`, `mods` |
-| GET | `/api/games` | login | | **array** of rooms: code, players, state, host, player list |
+| GET | `/api/games` | login | | **array** of rooms: code, players, state, host, `isPublic`, `broadcast` (QQ broadcast switch) |
+| POST | `/api/games/visibility` | admin | `gameCodes[]` (or `gameCode`), `isPublic` | make rooms public / private, like the host's lobby switch; returns `changed[]` (codes actually changed) |
+| POST | `/api/games/broadcast` | admin | `gameCodes[]` (or `gameCode`), `enabled` | the rooms' QQ broadcast switch, like the host's `#m on` / `#m off`; returns `changed[]` |
 | POST | `/api/kick` | admin | `clientId`, `reason` | kick a player |
 | POST | `/api/kick/batch` | admin | `clientIds[]`, `gameCodes[]`, `reason` | kick several players, or everyone in whole rooms |
 | POST | `/api/ban` | admin | `clientId` | ban an online player (friend code, PUID, FID, IP) |

@@ -156,6 +156,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 - 🪪 修复好友代码偶尔识别不到：网关查询失败后自动重试并补上；身份在进出房间时续期，长对局后重连也能认出
 - 📊 `/api/status` 每个房间显示是否公开和广播开关（跟随 `#m on` / `#m off`）
+- 🎛 面板「游戏房间」显示并可切换每个房间的公开 / 私密和 QQ 广播开关（管理员）
 
 **Max-820.0-20261206**
 
@@ -363,6 +364,7 @@ Every HTTP endpoint (status, panel, AstrBot bridge) is documented in 👉 **[doc
 
 - 🪪 Fixed friend codes occasionally missing: failed gateway lookups are retried and filled in; identities are renewed on join and leave, so reconnects after long games are recognised
 - 📊 `/api/status` shows whether each room is public and its broadcast switch (follows `#m on` / `#m off`)
+- 🎛 The panel's Games page shows and switches each room's public / private state and QQ broadcast (admins)
 
 **Max-820.0-20261206**
 

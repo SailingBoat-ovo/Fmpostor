@@ -9,8 +9,8 @@
   <!-- Max-800 Enterprise UI. CSP 基线：面板使用内联处理器与用户自定义服务器地址 -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https: ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>帆船控制台 · Among Us 服务器管理</title>
-  <link rel="stylesheet" href="css/style.css?v=8210001">
-  <link rel="stylesheet" href="css/mobile.css?v=8210001">
+  <link rel="stylesheet" href="css/style.css?v=8210002">
+  <link rel="stylesheet" href="css/mobile.css?v=8210002">
 </head>
 <body>
 
@@ -209,7 +209,7 @@
 
         <!-- ===== 游戏房间 ===== -->
         <div id="tab-games" class="tab-content active">
-          <div class="page-head"><h2>游戏房间</h2><div class="page-desc">实时查看与批量管理所有活跃房间（5 秒自动刷新）</div></div>
+          <div class="page-head"><h2>游戏房间</h2><div class="page-desc">实时查看与批量管理所有活跃房间（5 秒自动刷新）。“公开 / 私密”与房主在大厅里切换的效果相同；“QQ 广播”与房主的 #m on / #m off 相同，关掉后房间不推送到 QQ 群，公开状态接口也不给出房号。</div></div>
           <div class="card">
             <div class="card-head">
               <h3>房间列表</h3>
@@ -222,8 +222,8 @@
             <div class="card-body" style="padding:0;">
               <div class="table-wrap" style="border:none;border-radius:0;box-shadow:none;max-height:none;">
                 <table>
-                  <thead><tr><th style="width:32px;"></th><th>代码</th><th>名称</th><th>玩家数</th><th>状态</th><th>主机</th><th>公开</th></tr></thead>
-                  <tbody id="gamesBody"><tr><td colspan="7"><div class="empty-state"><h3>加载中...</h3></div></td></tr></tbody>
+                  <thead><tr><th style="width:32px;"></th><th>代码</th><th>名称</th><th>玩家数</th><th>状态</th><th>主机</th><th>公开 / 私密</th><th>QQ 广播</th></tr></thead>
+                  <tbody id="gamesBody"><tr><td colspan="8"><div class="empty-state"><h3>加载中...</h3></div></td></tr></tbody>
                 </table>
               </div>
             </div>
@@ -1279,14 +1279,14 @@
       </div>
     </div>
   </div>
-  <script src="js/i18n.js?v=8210001"></script>
-  <script src="js/i18n-extra.js?v=8210001"></script>
-  <script src="js/i18n-extra2.js?v=8210001"></script>
-  <script src="js/i18n-extra3.js?v=8210001"></script>
-  <script src="js/i18n-extra4.js?v=8210001"></script>
-  <script src="js/app.js?v=8210001"></script>
-  <script src="js/search.js?v=8210001"></script>
-  <script src="js/console.js?v=8210001"></script>
-  <script src="js/mobile.js?v=8210001"></script>
+  <script src="js/i18n.js?v=8210002"></script>
+  <script src="js/i18n-extra.js?v=8210002"></script>
+  <script src="js/i18n-extra2.js?v=8210002"></script>
+  <script src="js/i18n-extra3.js?v=8210002"></script>
+  <script src="js/i18n-extra4.js?v=8210002"></script>
+  <script src="js/app.js?v=8210002"></script>
+  <script src="js/search.js?v=8210002"></script>
+  <script src="js/console.js?v=8210002"></script>
+  <script src="js/mobile.js?v=8210002"></script>
 </body>
 </html>

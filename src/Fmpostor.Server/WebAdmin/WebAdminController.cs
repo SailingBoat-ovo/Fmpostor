@@ -284,9 +284,79 @@ public class WebAdminController : ControllerBase
             g.PlayerCount,
             g.GameState,
             g.IsPublic,
+            g.Broadcast,
             g.HostName,
         });
         return Ok(games);
+    }
+
+    /// <summary>
+    /// POST /webadmin/api/games/visibility — {"gameCodes":["ABCDEF"],"isPublic":false}: make rooms public or private.
+    /// </summary>
+    [HttpPost("api/games/visibility")]
+    public async Task<IActionResult> SetGamesVisibility([FromBody] JsonElement body)
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+            return Unauthorized(new { success = false, message = "Not authenticated." });
+        if (!_auth.IsAdmin(sessionUser))
+            return StatusCode(403, new { success = false, message = "Admin only." });
+
+        if (!TryReadRoomSwitch(body, "isPublic", out var codes, out var isPublic))
+            return BadRequest(new { success = false, message = "gameCodes and isPublic required." });
+
+        var changed = await _tracker.SetPublicAsync(codes, isPublic);
+        _logService.AddLog("game_visibility", $"{(isPublic ? "Public" : "Private")}: {string.Join(", ", changed)}", GetClientIp());
+        return Ok(new { success = true, message = $"{changed.Count} room(s) set {(isPublic ? "public" : "private")}.", changed });
+    }
+
+    /// <summary>
+    /// POST /webadmin/api/games/broadcast — {"gameCodes":["ABCDEF"],"enabled":false}: the rooms' QQ broadcast switch (like #m on / #m off).
+    /// </summary>
+    [HttpPost("api/games/broadcast")]
+    public IActionResult SetGamesBroadcast([FromBody] JsonElement body)
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+            return Unauthorized(new { success = false, message = "Not authenticated." });
+        if (!_auth.IsAdmin(sessionUser))
+            return StatusCode(403, new { success = false, message = "Admin only." });
+
+        if (!TryReadRoomSwitch(body, "enabled", out var codes, out var enabled))
+            return BadRequest(new { success = false, message = "gameCodes and enabled required." });
+
+        var changed = _tracker.SetBroadcast(codes, enabled);
+        _logService.AddLog("game_broadcast", $"Broadcast {(enabled ? "on" : "off")}: {string.Join(", ", changed)}", GetClientIp());
+        return Ok(new { success = true, message = $"Broadcast {(enabled ? "on" : "off")} for {changed.Count} room(s).", changed });
+    }
+
+    /// <summary>Reads {"gameCodes":[…] or "gameCode":"…", "&lt;flag&gt;":true|false}.</summary>
+    private static bool TryReadRoomSwitch(JsonElement body, string flagName, out List<string> codes, out bool value)
+    {
+        codes = new List<string>();
+        value = false;
+        if (body.ValueKind != JsonValueKind.Object)
+            return false;
+
+        if (body.TryGetProperty("gameCodes", out var list) && list.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in list.EnumerateArray())
+            {
+                if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 and <= 8 } code)
+                    codes.Add(code);
+            }
+        }
+        else if (body.TryGetProperty("gameCode", out var one) && one.ValueKind == JsonValueKind.String && one.GetString() is { Length: > 0 and <= 8 } single)
+        {
+            codes.Add(single);
+        }
+
+        if (codes.Count == 0 || codes.Count > 500 || !body.TryGetProperty(flagName, out var flag)
+            || (flag.ValueKind != JsonValueKind.True && flag.ValueKind != JsonValueKind.False))
+            return false;
+
+        value = flag.GetBoolean();
+        return true;
     }
 
     // ========== Bans API ==========

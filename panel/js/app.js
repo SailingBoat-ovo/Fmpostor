@@ -425,7 +425,7 @@ function renderPlayers(pl) {
 
 function renderGames(games) {
   const tb = $('gamesBody');
-  if (!games || !Array.isArray(games) || games.length === 0) { tb.innerHTML = '<tr><td colspan="7"><div class="empty-state"><h3>没有活跃的游戏</h3></div></td></tr>'; return; }
+  if (!games || !Array.isArray(games) || games.length === 0) { tb.innerHTML = '<tr><td colspan="8"><div class="empty-state"><h3>没有活跃的游戏</h3></div></td></tr>'; return; }
   const valid = new Set(games.map(g => g.code));
   state.selectedGames.forEach(code => { if (!valid.has(code)) state.selectedGames.delete(code); });
   tb.innerHTML = games.map(g => {
@@ -434,9 +434,29 @@ function renderGames(games) {
     return '<tr><td><input type="checkbox" class="game-chk" value="' + code + '" ' + checked + ' onchange="toggleSelect(\'games\',' + jsq(g.code) + ')"></td>' +
       '<td><strong style="color:var(--accent)">' + code + '</strong></td><td>' + esc(g.displayName) + '</td>' +
       '<td><span class="badge badge-blue">' + g.playerCount + '</span></td><td><span class="badge badge-orange">' + esc(g.gameState) + '</span></td>' +
-      '<td>' + esc(g.hostName) + '</td><td><span class="badge ' + (g.isPublic ? 'badge-green' : 'badge-yellow') + '">' + (g.isPublic ? '公开' : '私人') + '</span></td></tr>';
+      '<td>' + esc(g.hostName) + '</td>' +
+      '<td style="white-space:nowrap"><span class="badge ' + (g.isPublic ? 'badge-green' : 'badge-yellow') + '">' + (g.isPublic ? '公开' : '私密') + '</span> ' +
+      '<button class="btn btn-ghost btn-xs admin-only" onclick="setGamePublic(' + jsq(g.code) + ',' + (!g.isPublic) + ')">' + (g.isPublic ? '设为私密' : '设为公开') + '</button></td>' +
+      '<td style="white-space:nowrap"><span class="badge ' + (g.broadcast !== false ? 'badge-green' : 'badge-gray') + '">' + (g.broadcast !== false ? '开启' : '关闭') + '</span> ' +
+      '<button class="btn btn-ghost btn-xs admin-only" onclick="setGameBroadcast(' + jsq(g.code) + ',' + (g.broadcast === false) + ')">' + (g.broadcast !== false ? '关闭广播' : '开启广播') + '</button></td></tr>';
   }).join('');
   updateSelCount('games');
+}
+
+// 房间公开 / 私密：与房主在大厅里切换相同，房间里的玩家会同步看到。
+async function setGamePublic(code, isPublic) {
+  const d = await api('POST', '/api/games/visibility', { gameCodes: [code], isPublic: isPublic });
+  if (!d) return;
+  if (d.success) { toast(code + ' ' + t(isPublic ? '已设为公开' : '已设为私密'), 'success'); refreshAll(); }
+  else toast(d.message || '操作失败', 'error');
+}
+
+// 房间 QQ 广播开关：与房主的 #m on / #m off 相同。
+async function setGameBroadcast(code, enabled) {
+  const d = await api('POST', '/api/games/broadcast', { gameCodes: [code], enabled: enabled });
+  if (!d) return;
+  if (d.success) { toast(code + ' ' + t(enabled ? '已开启 QQ 广播' : '已关闭 QQ 广播'), 'success'); refreshAll(); }
+  else toast(d.message || '操作失败', 'error');
 }
 
 // ============== BATCH SELECTION ==============
