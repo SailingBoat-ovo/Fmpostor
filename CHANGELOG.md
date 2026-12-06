@@ -6,6 +6,26 @@
 
 ## 中文
 
+### Max-820.0-20261206
+
+上一版本：Max-810.0-20261205。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
+
+#### 🆕 支持 Among Us 19.1
+
+- 电脑版 19.1（2026.8.17）和手机版 19.0.1 / 19.1（2026.9.11）可以连接，和 19.0 玩家互通。面板「在线玩家」的版本列显示为 19.1。
+- Microsoft Store（Win10）版玩家的平台数据按官方格式读写（多一个 Xbox 账号 ID）。
+
+#### 📊 公开状态接口 `/api/status` 扩展
+
+- 新增：等待中 / 对局中房间数、游戏流量（每秒收发包数和带宽）、当前房间列表、服务器资源（CPU、内存、网卡带宽）、最近 36 小时每 5 分钟一行的历史（人数、房间、流量、CPU、内存）。
+- 房间列表里，私密房间和房主用 `/m off` 关掉广播的房间不给出房号、房主和备注，只有人数和状态。
+- 历史保存在 `logs/status-history.json`，重启后保留；服务端没运行的时段没有记录，可以据此算在线率。加 `?history=false` 可以不返回历史。
+- 删除 `/api/counts`：同样的数据在 `/api/status` 的 `current` 和 `totals` 里。字段说明见 [docs/API.md](docs/API.md)。
+
+#### 🧹 其他
+
+- 握手数据不完整的连接（端口扫描、探测等）只记一行警告并断开，不再打印整段错误。
+
 ### Max-810.0-20261205
 
 上一版本：Max-800.3-20261202。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
@@ -335,6 +355,26 @@ CPU 型号和核心数、内存总量、系统版本、运行时长；实时 CPU
 ---
 
 ## English
+
+### Max-820.0-20261206
+
+Previous version: Max-810.0-20261205. Upgrade in one click from the panel's auto-update page. Upgrading never touches config.json or webadmin_*.json.
+
+#### 🆕 Among Us 19.1 support
+
+- PC 19.1 (2026.8.17) and mobile 19.0.1 / 19.1 (2026.9.11) can connect and play with 19.0 players. The panel's Online players version column shows 19.1.
+- Platform data of Microsoft Store (Win10) players is read and written in the official format (it carries an Xbox account ID).
+
+#### 📊 Public status endpoint `/api/status` extended
+
+- New: waiting / playing room counts, game traffic (packets per second and bandwidth), the current room list, machine load (CPU, memory, network) and the last 36 hours, one row per 5 minutes (players, rooms, traffic, CPU, memory).
+- Private rooms and rooms whose host turned broadcasts off (`/m off`) are listed without code, host or remark: only players and state.
+- The history is kept in `logs/status-history.json` across restarts; periods when the server was not running have no rows, so uptime can be derived. `?history=false` leaves it out.
+- `/api/counts` is removed: the same numbers are in `current` and `totals` of `/api/status`. See [docs/API.md](docs/API.md).
+
+#### 🧹 Other
+
+- Connections with a truncated handshake (port scanners, probes) now get one warning line and are dropped, instead of an error with a stack trace.
 
 ### Max-810.0-20261205
 

@@ -63,6 +63,18 @@ public sealed class SystemMonitorService : IDisposable
         _timer = new Timer(_ => SampleNow(), null, TimeSpan.Zero, Interval);
     }
 
+    /// <summary>The most recent sample (taken every 2 seconds).</summary>
+    public Sample Current
+    {
+        get
+        {
+            lock (_lock)
+            {
+                return _latest;
+            }
+        }
+    }
+
     public object GetSnapshot()
     {
         Sample latest;

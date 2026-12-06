@@ -5,6 +5,7 @@ using System.Net.Sockets;
 using System.Threading.Tasks;
 using Fmpostor.Api.Config;
 using Fmpostor.Api.Events.Managers;
+using Fmpostor.Api.Innersloth;
 using Fmpostor.Api.Net.Messages.C2S;
 using Impostor.Hazel;
 using Impostor.Hazel.Udp;
@@ -183,8 +184,32 @@ namespace Fmpostor.Server.Net
 
         private async ValueTask OnNewConnection(NewConnectionEventArgs e, int port)
         {
-            // Handshake.
-            HandshakeC2S.Deserialize(e.HandshakeData, out var clientVersion, out var name, out var language, out var chatMode, out var platformSpecificData);
+            // Handshake. A Hello too short to hold even the game version (port scanners, health checks,
+            // broken clients) is dropped with one warning line instead of an error with a stack trace.
+            GameVersion clientVersion;
+            string name;
+            Language language;
+            QuickChatModes chatMode;
+            PlatformSpecificData? platformSpecificData;
+            try
+            {
+                HandshakeC2S.Deserialize(e.HandshakeData, out clientVersion, out name, out language, out chatMode, out platformSpecificData);
+            }
+            catch (Exception ex) when (ex is ArgumentOutOfRangeException or IndexOutOfRangeException or InvalidOperationException)
+            {
+                _logger.LogWarning("[握手] {EndPoint} 发来的握手数据不完整（{Length} 字节，端口 {Port}），已断开。端口扫描、探测等非游戏连接会这样，可以忽略。",
+                    e.Connection.EndPoint, e.HandshakeData.Length, port == 0 ? "主端口" : port);
+                try
+                {
+                    await e.Connection.Disconnect("Invalid handshake");
+                }
+                catch
+                {
+                    // already gone
+                }
+
+                return;
+            }
 
             var connection = new HazelConnection(e.Connection, _connectionLogger, _antiCheatOptions);
 

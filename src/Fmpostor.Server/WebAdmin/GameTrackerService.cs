@@ -241,6 +241,8 @@ public class GameTrackerService
         [new GameVersion(2026, 7, 16)] = "18.0",
         [new GameVersion(2026, 7, 20)] = "19.0",
         [new GameVersion(2026, 7, 21)] = "19.0",
+        [new GameVersion(2026, 9, 11)] = "19.0.1 / 19.1",
+        [new GameVersion(2026, 8, 17)] = "19.1",
     };
 
     /// <summary>

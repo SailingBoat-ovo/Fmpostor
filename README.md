@@ -12,11 +12,11 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-810.0** · 支持 Among Us **19.0** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-820.0** · 支持 Among Us **19.1** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
-- 🎮 **支持最新 Among Us 19.0**（含新职业 Spirit Guide）
+- 🎮 **支持最新 Among Us 19.1**（含 19.0 新职业 Spirit Guide）
 - 🔌 **断线重连**（NOS 模组）— 掉线后重进同一房间，职业 / 位置 / 任务 / 生死全部恢复；会议中也能重连回来投票；新玩家可中途观战
 - 🪪 **真实好友码** — 通过网关直连官方（[网关开源，可自建](InnerslothGateway/)），好友码 / PUID 非占位符；大厅社交面板（手机按钮）像官方服一样显示所有人的好友代码
 - 🤖 **AI 管家** — 一句话查数据；Agent 自动执行面板操作；游戏内 `/aichat`
@@ -149,13 +149,18 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 ### 📝 更新日志
 
-**Max-810.0-20261205**（最新）
+**Max-820.0-20261206**（最新）
+
+- 🆕 支持 Among Us 19.1（电脑版和手机版），与 19.0 互通
+- 📊 公开状态接口 `/api/status` 新增房间列表、游戏流量、服务器资源和 36 小时历史；删除 `/api/counts`
+
+**Max-810.0-20261205**
 
 - 🗂 日志中心：玩家进出、房间、聊天三类日志按天存为 JSONL，每条带完整玩家和房间信息，面板里可筛选、查看详情、下载
 - 💬 修复聊天记录看不到新消息；命令、被拦截的消息也会记录
 - 🖥 数据大屏新增系统监控（CPU、内存、磁盘、网络）
 - 🎨 面板改版：多主题；每张设置卡片标明保存文件、只有一个「保存全部」；在线玩家显示连接端口；QQ 消息模板完整编辑器（占位符只给原始数据、排版自己写、实时预览）；游戏内 /help 重新排版
-- 📊 公开状态接口 `/api/status`、`/api/counts`（兼容旧版状态页），附完整接口文档 [docs/API.md](docs/API.md)
+- 📊 公开状态接口 `/api/status`，附完整接口文档 [docs/API.md](docs/API.md)
 
 **Max-800.3-20261202**
 
@@ -221,11 +226,11 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-810.0** · supports Among Us **19.0** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-820.0** · supports Among Us **19.1** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
-- 🎮 **Among Us 19.0 support**, including the new Spirit Guide role
+- 🎮 **Among Us 19.1 support**, including the Spirit Guide role from 19.0
 - 🔌 **Disconnect & reconnect** (NOS mod): rejoin the same room after a drop and get role / position / tasks / alive-or-dead state back, even in the middle of a meeting; new players can join a running round as spectators
 - 🪪 **Real friend codes**: a gateway talks to the official API ([open source, self-hostable](InnerslothGateway/)), so friend codes and PUIDs are real, not placeholders. The lobby social panel (phone button) shows everyone's friend code, just like the official servers
 - 🤖 **AI assistant**: ask about your data in plain language; Agent mode runs panel actions; in-game `/aichat`
@@ -341,13 +346,18 @@ Every HTTP endpoint (status, panel, AstrBot bridge) is documented in 👉 **[doc
 
 ### 📝 Changelog
 
-**Max-810.0-20261205** (latest)
+**Max-820.0-20261206** (latest)
+
+- 🆕 Among Us 19.1 support (PC and mobile), crossplay with 19.0
+- 📊 Public `/api/status` adds the room list, game traffic, machine load and a 36-hour history; `/api/counts` removed
+
+**Max-810.0-20261205**
 
 - 🗂 Log center: player, room and chat logs saved daily as JSONL with full player and room details; filter, inspect and download them in the panel
 - 💬 Fixed new chat messages not showing; commands and filtered messages are saved too
 - 🖥 Dashboard system monitor (CPU, memory, disks, network)
 - 🎨 Panel redesign: themes; every settings card names its file and has one "Save all"; online players show their connection port; full QQ message template editor (raw placeholders, your own layout, live preview); in-game /help laid out again
-- 📊 Public status endpoints `/api/status` and `/api/counts` (compatible with older status pages), plus a full API reference in [docs/API.md](docs/API.md)
+- 📊 Public status endpoint `/api/status`, plus a full API reference in [docs/API.md](docs/API.md)
 
 **Max-800.3-20261202**
 

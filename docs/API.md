@@ -33,45 +33,55 @@
 
 ### 2. 公开状态（无需登录）
 
-给状态页、机器人、监控脚本用：只有数量，不含任何玩家信息。任何网站都能直接用 `fetch` 读取（响应带 `Access-Control-Allow-Origin: *`），不受 `WebAdmin:CorsAllowedOrigins` 限制。
+给状态页、机器人、监控脚本用，不用登录。任何网站都能直接用 `fetch` 读取（响应带 `Access-Control-Allow-Origin: *`），不受 `WebAdmin:CorsAllowedOrigins` 限制。
 
 #### `GET /api/status`
+
+可选参数 `?history=false`：不返回历史曲线，响应更小，适合频繁轮询。
 
 ```json
 {
   "online": true,
-  "games": 3,
-  "players": 17,
-  "totalConnectedClients": 1204,
-  "totalGames": 311,
-  "publicGames": 2,
-  "gamesInProgress": 1,
-  "connectedClients": 21,
-  "startedAt": "2026-12-05T02:10:44.512+00:00",
-  "uptimeSeconds": 45120,
-  "serverTime": "2026-12-05T14:42:44.101+00:00"
+  "version": "Max-820.0-20261206",
+  "now": 1796521379,
+  "startedAt": 1796440000,
+  "uptimeSeconds": 81379,
+  "current": {
+    "players": 17, "rooms": 3, "waiting": 2, "playing": 1, "publicRooms": 2, "connectedClients": 21,
+    "inPps": 1530.5, "outPps": 3120.2, "inMbps": 0.84, "outMbps": 2.95
+  },
+  "totals": { "connections": 1204, "roomsCreated": 311 },
+  "rooms": [
+    { "code": "ABCDEF", "host": "小明", "players": 8, "max": 15, "state": "waiting", "map": "Skeld", "impostors": 2, "remark": "新手局", "hidden": false },
+    { "code": "", "host": "", "players": 6, "max": 15, "state": "playing", "map": "Polus", "impostors": 2, "remark": "", "hidden": true }
+  ],
+  "system": {
+    "os": "linux", "cpuCores": 4, "cpuPercent": 12.5, "processCpuPercent": 3.1,
+    "memoryUsedMb": 1830, "memoryTotalMb": 7940, "memoryPercent": 23, "processMemoryMb": 210,
+    "netRxMbps": 1.2, "netTxMbps": 3.4
+  },
+  "history": {
+    "bucketSeconds": 300,
+    "hours": 36,
+    "columns": ["time", "players", "rooms", "playing", "inPps", "outPps", "inKbps", "outKbps", "cpu", "processCpu", "memoryMb", "processMemoryMb", "netRxKbps", "netTxKbps"],
+    "rows": [[1796520900, 17, 3, 1, 1820, 3400, 920, 3100, 125, 31, 1830, 210, 1200, 3400]]
+  }
 }
 ```
 
 | 字段 | 含义 |
 |---|---|
-| `games` | 当前房间数 |
-| `players` | 当前在房间里的玩家数 |
-| `totalConnectedClients` | 本次启动以来的游戏连接总数（同一玩家重连会再算一次） |
-| `totalGames` | 本次启动以来创建的房间总数 |
-| `publicGames` | 当前公开房间数 |
-| `gamesInProgress` | 当前正在对局的房间数 |
-| `connectedClients` | 当前连着服务器的客户端数（包括还没进房间的） |
-| `startedAt` / `uptimeSeconds` | 服务端启动时间（UTC）/ 已运行秒数 |
-| `serverTime` | 服务端当前时间（UTC） |
-
-#### `GET /api/counts`
-
-只返回四个字段，字段名和旧版服务端的状态接口一样，旧的状态页只改接口地址就能继续用：
-
-```json
-{ "games": 3, "players": 17, "totalConnectedClients": 1204, "totalGames": 311 }
-```
+| `now` / `startedAt` / `uptimeSeconds` | 服务端当前时间、启动时间（Unix 秒）、已运行秒数 |
+| `current.players` / `rooms` | 当前在房间里的玩家数 / 房间数 |
+| `current.waiting` / `playing` | 等待中 / 正在对局的房间数 |
+| `current.publicRooms` | 公开房间数 |
+| `current.connectedClients` | 当前连着服务器的客户端数（包括还没进房间的） |
+| `current.inPps` / `outPps` | 游戏流量：每秒收到 / 发出的包数（最近 10 秒平均） |
+| `current.inMbps` / `outMbps` | 游戏流量带宽 |
+| `totals.connections` / `roomsCreated` | 本次启动以来的游戏连接总数（重连会再算一次）/ 开房总数 |
+| `rooms[]` | 当前房间。`state` 为 `waiting` 或 `playing`；`remark` 是房主用 `/m 备注` 写的备注。私密房间和房主用 `/m off` 关掉广播的房间 `hidden` 为 `true`，不给出房号、房主和备注 |
+| `system` | 服务器资源：CPU 使用率、本进程 CPU、内存、本进程内存、网卡带宽 |
+| `history` | 最近 36 小时，每 5 分钟一行，列顺序见 `columns`。人数、房间、对局、流量取这 5 分钟的峰值；`cpu`、`processCpu` 是千分比（125 = 12.5%）；内存（MB）和网卡带宽（kbps）取平均。服务端没运行的时段没有行，可以据此算在线率。保存在 `logs/status-history.json`，重启后保留 |
 
 #### `GET /`
 
@@ -79,7 +89,7 @@
 
 #### `GET /webadmin/api/ping` · `GET /webadmin/api/version`
 
-`{"success":true,"message":"pong","time":"..."}` 与 `{"version":"Max-810.0-20261205"}`。
+`{"success":true,"message":"pong","time":"..."}` 与 `{"version":"Max-820.0-20261206"}`。
 
 ### 3. 游戏客户端接口
 
@@ -325,45 +335,27 @@ This page lists every HTTP endpoint of the Fmpostor server. They all live on the
 
 ### 2. Public status (no login)
 
-For status pages, bots and monitoring scripts: counts only, never player data. Any website can `fetch` these directly (`Access-Control-Allow-Origin: *`), regardless of `WebAdmin:CorsAllowedOrigins`.
+For status pages, bots and monitoring scripts; no login. Any website can `fetch` it directly (`Access-Control-Allow-Origin: *`), regardless of `WebAdmin:CorsAllowedOrigins`.
 
 #### `GET /api/status`
 
-```json
-{
-  "online": true,
-  "games": 3,
-  "players": 17,
-  "totalConnectedClients": 1204,
-  "totalGames": 311,
-  "publicGames": 2,
-  "gamesInProgress": 1,
-  "connectedClients": 21,
-  "startedAt": "2026-12-05T02:10:44.512+00:00",
-  "uptimeSeconds": 45120,
-  "serverTime": "2026-12-05T14:42:44.101+00:00"
-}
-```
+Optional `?history=false` leaves out the history, for a smaller answer when polling often.
+
+The answer looks like the example in the Chinese section above.
 
 | Field | Meaning |
 |---|---|
-| `games` | rooms right now |
-| `players` | players inside rooms right now |
-| `totalConnectedClients` | game connections since this start (a reconnect counts again) |
-| `totalGames` | rooms created since this start |
-| `publicGames` | public rooms right now |
-| `gamesInProgress` | rooms currently playing |
-| `connectedClients` | clients connected right now, including those not in a room yet |
-| `startedAt` / `uptimeSeconds` | server start time (UTC) / seconds running |
-| `serverTime` | server clock (UTC) |
-
-#### `GET /api/counts`
-
-Just four fields, named exactly like the older server's status endpoint, so an existing status page only needs its URL changed:
-
-```json
-{ "games": 3, "players": 17, "totalConnectedClients": 1204, "totalGames": 311 }
-```
+| `now` / `startedAt` / `uptimeSeconds` | server clock, start time (Unix seconds), seconds running |
+| `current.players` / `rooms` | players inside rooms / rooms right now |
+| `current.waiting` / `playing` | rooms waiting / playing |
+| `current.publicRooms` | public rooms |
+| `current.connectedClients` | clients connected right now, including those not in a room yet |
+| `current.inPps` / `outPps` | game traffic: packets received / sent per second (last 10 seconds) |
+| `current.inMbps` / `outMbps` | game traffic bandwidth |
+| `totals.connections` / `roomsCreated` | game connections (a reconnect counts again) / rooms created since this start |
+| `rooms[]` | current rooms. `state` is `waiting` or `playing`; `remark` is the host's `/m` note. Private rooms and rooms whose host turned broadcasts off (`/m off`) have `hidden: true` and no code, host or remark |
+| `system` | machine load: CPU, server process CPU, memory, server process memory, network bandwidth |
+| `history` | the last 36 hours, one row per 5 minutes, columns as listed in `columns`. Players, rooms, games and traffic are the peak of those 5 minutes; `cpu` and `processCpu` are in tenths of a percent (125 = 12.5%); memory (MB) and network (kbps) are averages. Periods when the server was not running have no rows, so uptime can be derived from the gaps. Stored in `logs/status-history.json`, kept across restarts |
 
 #### `GET /`
 
@@ -371,7 +363,7 @@ Plain text saying the server is running, with its version.
 
 #### `GET /webadmin/api/ping` · `GET /webadmin/api/version`
 
-`{"success":true,"message":"pong","time":"..."}` and `{"version":"Max-810.0-20261205"}`.
+`{"success":true,"message":"pong","time":"..."}` and `{"version":"Max-820.0-20261206"}`.
 
 ### 3. Game client endpoints
 
