@@ -54,28 +54,29 @@ public class GameEventHandler : IEventListener
         "<b><color=#4FC3F7>帆船服务器 · 命令</color></b>",
         "",
         "<color=#81C784>所有人</color>",
-        HelpCmd + "/report" + HelpEnd + "  举报玩家",
-        HelpCmd + "/players" + HelpEnd + "  本房玩家",
-        HelpCmd + "/title help" + HelpEnd + "  称号",
-        HelpCmd + "/aichat 内容" + HelpEnd + "  问 AI",
-        HelpCmd + "/aichat clear" + HelpEnd + "  清空对话",
+        HelpCmd + "#report" + HelpEnd + "  举报玩家",
+        HelpCmd + "#players" + HelpEnd + "  本房玩家",
+        HelpCmd + "#title help" + HelpEnd + "  称号",
+        HelpCmd + "#aichat 内容" + HelpEnd + "  问 AI",
+        HelpCmd + "#aichat clear" + HelpEnd + "  清空对话",
         "",
         "<color=#81C784>房主</color>",
-        HelpCmd + "/kick 名字" + HelpEnd + "  踢出",
-        HelpCmd + "/ban 名字" + HelpEnd + "  封禁",
-        HelpCmd + "/nexthost" + HelpEnd + "  转让房主",
-        HelpCmd + "/d 原因" + HelpEnd + "  解散房间",
-        HelpCmd + "/maxplayers 数" + HelpEnd + "  人数上限",
-        HelpCmd + "/auto help" + HelpEnd + "  满人开局",
+        HelpCmd + "#kick 名字" + HelpEnd + "  踢出",
+        HelpCmd + "#ban 名字" + HelpEnd + "  封禁",
+        HelpCmd + "#nexthost" + HelpEnd + "  转让房主",
+        HelpCmd + "#d 原因" + HelpEnd + "  解散房间",
+        HelpCmd + "#maxplayers 数" + HelpEnd + "  人数上限",
+        HelpCmd + "#auto help" + HelpEnd + "  满人开局",
         "",
         "<color=#81C784>房主 · QQ 群</color>",
-        HelpCmd + "/m" + HelpEnd + "  推送房间",
-        HelpCmd + "/m 备注" + HelpEnd + "  推送附备注",
-        HelpCmd + "/m off" + HelpEnd + "  关闭广播",
-        HelpCmd + "/m on" + HelpEnd + "  开启广播",
+        HelpCmd + "#m" + HelpEnd + "  推送房间",
+        HelpCmd + "#m 备注" + HelpEnd + "  推送附备注",
+        HelpCmd + "#m off" + HelpEnd + "  关闭广播",
+        HelpCmd + "#m on" + HelpEnd + "  开启广播",
+        HelpCmd + "/cdj send 备注" + HelpEnd + "  同 #m",
         "",
         "<size=80%><color=#9E9E9E>房间默认广播到 QQ 群</color></size>",
-        "<size=80%><color=#9E9E9E>/aichat 需管理员开启</color></size>",
+        "<size=80%><color=#9E9E9E>#aichat 需管理员开启</color></size>",
     });
 
     // ========== 交互式举报会话（Turbo-640 重做，替代旧 /report <描述> 一段式） ==========
@@ -426,17 +427,21 @@ public class GameEventHandler : IEventListener
             _reportSessions.TryRemove(playerKey, out _);
         }
 
+        // 游戏内命令以 # 开头（#help、#m、#kick 名字 …），这里统一换成 /xxx 再交给下面的处理；
+        // 以 / 开头的消息按普通聊天处理（/cdj send 例外，由 RoomMonitorService 处理）。
+        var command = ChatCommands.Canonical(trimmed) ?? string.Empty;
+
         // /report starts the interactive report flow.
-        if (trimmed.StartsWith("/report", StringComparison.OrdinalIgnoreCase)
-            && (trimmed.Length == "/report".Length || trimmed["/report".Length] == ' '))
+        if (command.StartsWith("/report", StringComparison.OrdinalIgnoreCase)
+            && (command.Length == "/report".Length || command["/report".Length] == ' '))
         {
             e.IsCancelled = true;
-            if (trimmed.Equals("/report help", StringComparison.OrdinalIgnoreCase))
+            if (command.Equals("/report help", StringComparison.OrdinalIgnoreCase))
             {
                 if (e.ClientPlayer.Character != null)
                 {
                     await e.ClientPlayer.Character.SendChatToPlayerAsync(
-                        "交互式举报：输入 /report 后按提示选择被举报玩家（编号），确认后直接输入举报内容。",
+                        "交互式举报：输入 #report 后按提示选择被举报玩家（编号），确认后直接输入举报内容。",
                         e.ClientPlayer.Character);
                 }
 
@@ -448,7 +453,7 @@ public class GameEventHandler : IEventListener
         }
 
         // Host management commands.
-        if (trimmed.StartsWith("/kick", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("/ban", StringComparison.OrdinalIgnoreCase))
+        if (command.StartsWith("/kick", StringComparison.OrdinalIgnoreCase) || command.StartsWith("/ban", StringComparison.OrdinalIgnoreCase))
         {
             e.IsCancelled = true;
 
@@ -456,21 +461,21 @@ public class GameEventHandler : IEventListener
             {
                 if (e.ClientPlayer.Character != null)
                 {
-                    await e.ClientPlayer.Character.SendChatToPlayerAsync("仅房主可以使用 /kick 和 /ban 命令。", e.ClientPlayer.Character);
+                    await e.ClientPlayer.Character.SendChatToPlayerAsync("仅房主可以使用 #kick 和 #ban 命令。", e.ClientPlayer.Character);
                 }
 
                 return;
             }
 
-            var isBan = trimmed.StartsWith("/ban", StringComparison.OrdinalIgnoreCase);
-            var targetName = trimmed[isBan ? "/ban".Length.. : "/kick".Length..].Trim();
+            var isBan = command.StartsWith("/ban", StringComparison.OrdinalIgnoreCase);
+            var targetName = command[isBan ? "/ban".Length.. : "/kick".Length..].Trim();
 
             if (string.IsNullOrEmpty(targetName) || targetName.Equals("help", StringComparison.OrdinalIgnoreCase))
             {
                 if (e.ClientPlayer.Character != null)
                 {
                     await e.ClientPlayer.Character.SendChatToPlayerAsync(
-                        isBan ? "用法: /ban 玩家名 （将该玩家移出本房间并禁止其再次加入本房间，其他房间不受影响）" : "用法: /kick 玩家名 （将该玩家移出房间）",
+                        isBan ? "用法: #ban 玩家名 （将该玩家移出本房间并禁止其再次加入本房间，其他房间不受影响）" : "用法: #kick 玩家名 （将该玩家移出房间）",
                         e.ClientPlayer.Character);
                 }
 
@@ -518,7 +523,7 @@ public class GameEventHandler : IEventListener
         }
 
         // /d [原因]: host disbands the room (Fanchuan.RoomAdjourned.Plugin).
-        if (trimmed.Equals("/d", StringComparison.OrdinalIgnoreCase) || trimmed.StartsWith("/d ", StringComparison.OrdinalIgnoreCase))
+        if (command.Equals("/d", StringComparison.OrdinalIgnoreCase) || command.StartsWith("/d ", StringComparison.OrdinalIgnoreCase))
         {
             if (!e.ClientPlayer.IsHost)
             {
@@ -527,7 +532,7 @@ public class GameEventHandler : IEventListener
 
             e.IsCancelled = true;
 
-            var reason = trimmed.Length > 2 ? trimmed[2..].Trim() : "房主妈妈叫房主吃饭啦（默认）";
+            var reason = command.Length > 2 ? command[2..].Trim() : "房主妈妈叫房主吃饭啦（默认）";
             if (string.IsNullOrEmpty(reason))
             {
                 reason = "房主妈妈叫房主吃饭啦（默认）";
@@ -552,9 +557,9 @@ public class GameEventHandler : IEventListener
         }
 
         // /nexthost: host transfer (Fanchuan.RoomOwnerConversion.Plugin).
-        if (trimmed.Equals("/nexthost", StringComparison.OrdinalIgnoreCase))
+        if (command.Equals("/nexthost", StringComparison.OrdinalIgnoreCase))
         {
-            await _roomTransferService.HandleChat(e, trimmed);
+            await _roomTransferService.HandleChat(e, command);
             return;
         }
 
@@ -566,22 +571,22 @@ public class GameEventHandler : IEventListener
         }
 
         // /title: player title system (PlayerNamePlugin).
-        if (trimmed.StartsWith("/title", StringComparison.OrdinalIgnoreCase))
+        if (command.StartsWith("/title", StringComparison.OrdinalIgnoreCase))
         {
             e.IsCancelled = true;
-            await _titleService.HandleChat(e, trimmed);
+            await _titleService.HandleChat(e, command);
             return;
         }
 
         // /auto: full-room auto-start (fanchuan.autostart.plugin).
-        if (trimmed.StartsWith("/auto", StringComparison.OrdinalIgnoreCase))
+        if (command.StartsWith("/auto", StringComparison.OrdinalIgnoreCase))
         {
-            await _autoStartService.HandleChat(e, trimmed);
+            await _autoStartService.HandleChat(e, command);
             return;
         }
 
         // /players, /maxplayers (以及 # 前缀的写法): 房间信息命令。
-        if (await _roomInfo.TryHandleAsync(e, trimmed))
+        if (await _roomInfo.TryHandleAsync(e, command))
         {
             return;
         }
@@ -589,7 +594,7 @@ public class GameEventHandler : IEventListener
         // /m on|off: handled by RoomMonitorService itself (QQ broadcast toggle).
 
         // /help: list all available commands.
-        if (trimmed.Equals("/help", StringComparison.OrdinalIgnoreCase))
+        if (command.Equals("/help", StringComparison.OrdinalIgnoreCase))
         {
             e.IsCancelled = true;
             if (e.ClientPlayer.Character != null)
@@ -603,11 +608,11 @@ public class GameEventHandler : IEventListener
         // /aichat: private conversation with the AI (admin-controlled toggle).
         // Runs asynchronously so a slow AI response never blocks the player's
         // connection (which used to cause timeouts / disconnects).
-        if (trimmed.StartsWith("/aichat", StringComparison.OrdinalIgnoreCase))
+        if (command.StartsWith("/aichat", StringComparison.OrdinalIgnoreCase))
         {
             e.IsCancelled = true;
 
-            var content = trimmed["/aichat".Length..].Trim();
+            var content = command["/aichat".Length..].Trim();
             // Cap the prompt length: game clients can send long chat payloads and
             // each /aichat hits the external AI provider.
             if (content.Length > 500)
@@ -784,7 +789,7 @@ public class GameEventHandler : IEventListener
         if (idle >= ReportSessionTimeout)
         {
             _reportSessions.TryRemove(playerKey, out _);
-            await SendAsync("举报会话已超时结束，如需举报请重新输入 /report。");
+            await SendAsync("举报会话已超时结束，如需举报请重新输入 #report。");
             return;
         }
 

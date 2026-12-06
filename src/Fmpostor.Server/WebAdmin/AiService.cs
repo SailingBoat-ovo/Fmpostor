@@ -1589,7 +1589,7 @@ public class AiService
             vendor = "未知服务商（自定义接入点）";
 
         var role = inGame
-            ? "Among Us 游戏内 AI 助手（玩家通过 /aichat 与你对话）"
+            ? "Among Us 游戏内 AI 助手（玩家通过 #aichat 与你对话）"
             : "Among Us 服务器管理面板 AI 助手";
         return "【模型身份】你是由 " + vendor + " 训练的 " + model + " 模型，当前以" + role +
                "的身份运行。当用户询问你是谁、哪家公司、什么模型时，如实回答以上身份，不要虚构或冒充其他模型。";
@@ -1735,7 +1735,7 @@ public class AiService
     {
         if (string.IsNullOrWhiteSpace(message))
         {
-            return (false, null, "消息不能为空。用法: /aichat 内容");
+            return (false, null, "消息不能为空。用法: #aichat 内容");
         }
 
         var settings = GetSettings();

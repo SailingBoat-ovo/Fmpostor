@@ -302,7 +302,7 @@ public class TitleService : IEventListener
         var parts = message.Split(' ', StringSplitOptions.RemoveEmptyEntries);
         if (parts.Length < 2)
         {
-            await playerControl.SendChatToPlayerAsync("=== 称号系统帮助 ===\n/title help - 显示帮助\n/title set 1 true/false - 启用/禁用称号\n/title set 2 true/false - 称号是否带[]\n/title set 3 left/right - 称号位置", playerControl);
+            await playerControl.SendChatToPlayerAsync("=== 称号系统帮助 ===\n#title help - 显示帮助\n#title set 1 true/false - 启用/禁用称号\n#title set 2 true/false - 称号是否带[]\n#title set 3 left/right - 称号位置", playerControl);
             return;
         }
 
@@ -310,7 +310,7 @@ public class TitleService : IEventListener
         switch (sub)
         {
             case "help":
-                await playerControl.SendChatToPlayerAsync("=== 称号系统帮助 ===\n/title help - 显示帮助\n/title set 1 true/false - 启用/禁用称号\n/title set 2 true/false - 称号是否带[]\n/title set 3 left/right - 称号位置", playerControl);
+                await playerControl.SendChatToPlayerAsync("=== 称号系统帮助 ===\n#title help - 显示帮助\n#title set 1 true/false - 启用/禁用称号\n#title set 2 true/false - 称号是否带[]\n#title set 3 left/right - 称号位置", playerControl);
                 break;
 
             case "set":
@@ -318,7 +318,7 @@ public class TitleService : IEventListener
                 break;
 
             default:
-                await playerControl.SendChatToPlayerAsync("未知命令。使用 /title help 查看帮助", playerControl);
+                await playerControl.SendChatToPlayerAsync("未知命令。使用 #title help 查看帮助", playerControl);
                 break;
         }
     }
@@ -403,7 +403,7 @@ public class TitleService : IEventListener
             }
 
             default:
-                await playerControl.SendChatToPlayerAsync("未知设置类型。使用 /title help 查看帮助", playerControl);
+                await playerControl.SendChatToPlayerAsync("未知设置类型。使用 #title help 查看帮助", playerControl);
                 break;
         }
     }

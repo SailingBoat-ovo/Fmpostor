@@ -19,11 +19,11 @@
 - 🎮 **支持最新 Among Us 19.1**（含 19.0 新职业 Spirit Guide）
 - 🔌 **断线重连**（NOS 模组）— 掉线后重进同一房间，职业 / 位置 / 任务 / 生死全部恢复；会议中也能重连回来投票；新玩家可中途观战
 - 🪪 **真实好友码** — 通过网关直连官方（[网关开源，可自建](InnerslothGateway/)），好友码 / PUID 非占位符；大厅社交面板（手机按钮）像官方服一样显示所有人的好友代码
-- 🤖 **AI 管家** — 一句话查数据；Agent 自动执行面板操作；游戏内 `/aichat`
+- 🤖 **AI 管家** — 一句话查数据；Agent 自动执行面板操作；游戏内 `#aichat`
 - 📼 **对局复盘** — 身份分配 / 击杀链 / 投票时间线全存档
 - ⏰ **定时任务 + AI** — 定时发消息、清数据，还能定时让 AI 干活
 - 🛡️ **全链路审计** — 举报 / 进出服 / 聊天 / IP 足迹留痕，一键封禁
-- 📣 **QQ 群联动**（AstrBot，可直接接入 QQ 官方机器人）— `#在线状态` 查房间、`/m` 推送房间报告、`#订阅` 游戏结束提醒；群命令全部可自定义，消息按 QQ Markdown 排版；配套插件 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
+- 📣 **QQ 群联动**（AstrBot，可直接接入 QQ 官方机器人）— `#在线状态` 查房间、`#m` / `/cdj send` 推送房间报告、`#订阅` 游戏结束提醒；群命令全部可自定义，消息按 QQ Markdown 排版；配套插件 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
 - 🧩 **常用插件全部内置** — 欢迎语（含一言）、解散房间、房主转让、称号、自动开局、房间监控，无需另装
 - 📱 **手机竖屏面板** — 抽屉菜单 + 底部导航，表格自动变卡片
 - 📶 **真实延迟** — 面板延迟精确到个位毫秒（不再被钳在 50ms 以上）
@@ -60,22 +60,25 @@
 
 | 命令 | 说明 |
 |---|---|
-| `/help` | 显示全部命令 |
-| `/d [原因]` | 房主解散房间 |
-| `/nexthost` | 房主转让 |
-| `/auto on/off` · `/auto starttime <秒>` · `/auto coldtime <秒>` | 人满自动开局 |
-| `/title help` · `/title set 1/2/3 …` | 称号系统 |
-| `/m on/off` · `/m [备注]` | 房间 QQ 群广播开关 / 立即推送 |
-| `/players` | 查看本房间玩家列表（好友代码、延迟） |
-| `/maxplayers <人数>` | 房主在大厅修改最大人数（5~127） |
-| `/report` | 交互式举报（也可直接用游戏聊天框旁的举报按钮） |
-| `/aichat <内容>` | 与 AI 聊天（需管理员开启） |
+| `#help` | 显示全部命令 |
+| `#d [原因]` | 房主解散房间 |
+| `#nexthost` | 房主转让 |
+| `#auto on/off` · `#auto starttime <秒>` · `#auto coldtime <秒>` | 人满自动开局 |
+| `#title help` · `#title set 1/2/3 …` | 称号系统 |
+| `#m on/off` · `#m [备注]` | 房间 QQ 群广播开关 / 立即推送 |
+| `#players` | 查看本房间玩家列表（好友代码、延迟） |
+| `#maxplayers <人数>` | 房主在大厅修改最大人数（5~127） |
+| `#report` | 交互式举报（也可直接用游戏聊天框旁的举报按钮） |
+| `#aichat <内容>` | 与 AI 聊天（需管理员开启） |
+| `/cdj send [备注]` | 同 `#m [备注]`：把房间推送到 QQ 群 |
+
+游戏内命令以 `#` 开头（`#help`、`#m` …）；以 `/` 开头的消息按普通聊天处理，`/cdj send` 除外。
 
 ### 🧠 AI 管家
 
 - 面板对话带上下文记忆，可对服务器数据做自然语言分析
 - **Agent 模式**：AI 自动调用面板接口执行操作（仅管理员可用）
-- 游戏内 `/aichat` 私聊 AI（可开关）
+- 游戏内 `#aichat` 私聊 AI（可开关）
 - **按需联网**：AI 自行判断何时联网，消息里带网址时直接访问该网页
 - 支持任意 OpenAI 兼容端点（智谱 / DeepSeek / Moonshot / OpenAI…）与 Claude API
 - **开源版不内置任何 API Key**，服主在面板「AI 设置」自行配置即可启用
@@ -153,6 +156,8 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 - 🆕 支持 Among Us 19.1（电脑版和手机版），与 19.0 互通
 - 📊 公开状态接口 `/api/status` 新增房间列表、游戏流量、服务器资源和 36 小时历史；删除 `/api/counts`
+- ⌨️ 游戏内命令改为 `#` 开头（`#help`、`#m` …）；新增 `/cdj send [备注]`，同 `#m` 推送房间到 QQ 群
+- 🖥 终端输出按天保存到 `logs/console/`，面板「日志中心 → 终端输出」可查看、搜索、下载
 
 **Max-810.0-20261205**
 
@@ -233,11 +238,11 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 - 🎮 **Among Us 19.1 support**, including the Spirit Guide role from 19.0
 - 🔌 **Disconnect & reconnect** (NOS mod): rejoin the same room after a drop and get role / position / tasks / alive-or-dead state back, even in the middle of a meeting; new players can join a running round as spectators
 - 🪪 **Real friend codes**: a gateway talks to the official API ([open source, self-hostable](InnerslothGateway/)), so friend codes and PUIDs are real, not placeholders. The lobby social panel (phone button) shows everyone's friend code, just like the official servers
-- 🤖 **AI assistant**: ask about your data in plain language; Agent mode runs panel actions; in-game `/aichat`
+- 🤖 **AI assistant**: ask about your data in plain language; Agent mode runs panel actions; in-game `#aichat`
 - 📼 **Match replays**: role assignment, kill chains and vote timelines are all archived
 - ⏰ **Scheduled tasks + AI**: send messages, clean data, or have the AI run jobs on a schedule
 - 🛡️ **Full audit trail**: reports, joins/leaves, chat and IP footprints are logged; ban in one click
-- 📣 **QQ group integration** (through AstrBot, which connects to the official QQ bot directly): `#在线状态` room list, `/m` room reports, `#订阅` game-end reminders; every group command is customisable and messages are laid out in QQ Markdown; companion plugin 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
+- 📣 **QQ group integration** (through AstrBot, which connects to the official QQ bot directly): `#在线状态` room list, `#m` / `/cdj send` room reports, `#订阅` game-end reminders; every group command is customisable and messages are laid out in QQ Markdown; companion plugin 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
 - 🧩 **Common plugins built in**: welcome messages (with Hitokoto quotes), close room, host transfer, titles, auto start and room monitor, with no extra installs
 - 📱 **Phone-friendly panel**: slide-out menu and bottom navigation; tables turn into cards
 - 📶 **Real latency**: the panel shows latency down to single-digit milliseconds (no longer clamped at 50 ms)
@@ -274,22 +279,25 @@ To turn it on, add this to `config.json`. Leaving the section out turns the feat
 
 | Command | What it does |
 |---|---|
-| `/help` | List every command |
-| `/d [reason]` | Host closes the room |
-| `/nexthost` | Host transfer |
-| `/auto on/off` · `/auto starttime <s>` · `/auto coldtime <s>` | Auto start when the room is full |
-| `/title help` · `/title set 1/2/3 …` | Title system |
-| `/m on/off` · `/m [note]` | Toggle this room's QQ broadcast / push a report now |
-| `/players` | List the players in this room (friend codes, latency) |
-| `/maxplayers <n>` | Host changes the room size in the lobby (5–127) |
-| `/report` | Interactive player report (the game's own report button works too) |
-| `/aichat <text>` | Chat with the AI (admin must enable it) |
+| `#help` | List every command |
+| `#d [reason]` | Host closes the room |
+| `#nexthost` | Host transfer |
+| `#auto on/off` · `#auto starttime <s>` · `#auto coldtime <s>` | Auto start when the room is full |
+| `#title help` · `#title set 1/2/3 …` | Title system |
+| `#m on/off` · `#m [note]` | Toggle this room's QQ broadcast / push a report now |
+| `#players` | List the players in this room (friend codes, latency) |
+| `#maxplayers <n>` | Host changes the room size in the lobby (5–127) |
+| `#report` | Interactive player report (the game's own report button works too) |
+| `#aichat <text>` | Chat with the AI (admin must enable it) |
+| `/cdj send [note]` | Same as `#m [note]`: push the room to the QQ groups |
+
+In-game commands start with `#` (`#help`, `#m` …); messages starting with `/` are ordinary chat, except `/cdj send`.
 
 ### 🧠 AI assistant
 
 - Panel chat with conversation memory; natural-language analysis of server data
 - **Agent mode**: the AI calls panel endpoints to carry out actions (admins only)
-- In-game `/aichat` private chat with the AI (can be turned off)
+- In-game `#aichat` private chat with the AI (can be turned off)
 - **Web access on demand**: the AI decides when to go online, and opens links included in a message directly
 - Works with any OpenAI-compatible endpoint (Zhipu / DeepSeek / Moonshot / OpenAI…) and the Claude API
 - **The open-source build ships no API key**; operators add their own under "AI Settings" in the panel
@@ -350,6 +358,8 @@ Every HTTP endpoint (status, panel, AstrBot bridge) is documented in 👉 **[doc
 
 - 🆕 Among Us 19.1 support (PC and mobile), crossplay with 19.0
 - 📊 Public `/api/status` adds the room list, game traffic, machine load and a 36-hour history; `/api/counts` removed
+- ⌨️ In-game commands now start with `#` (`#help`, `#m` …); new `/cdj send [note]` pushes the room to the QQ groups like `#m`
+- 🖥 Terminal output is saved daily in `logs/console/`; view, search and download it in the panel (Log center → 终端输出)
 
 **Max-810.0-20261205**
 

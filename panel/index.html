@@ -9,8 +9,8 @@
   <!-- Max-800 Enterprise UI. CSP 基线：面板使用内联处理器与用户自定义服务器地址 -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' http: https: ws: wss:; object-src 'none'; base-uri 'self'; form-action 'self'">
   <title>帆船控制台 · Among Us 服务器管理</title>
-  <link rel="stylesheet" href="css/style.css?v=8200001">
-  <link rel="stylesheet" href="css/mobile.css?v=8200001">
+  <link rel="stylesheet" href="css/style.css?v=8200002">
+  <link rel="stylesheet" href="css/mobile.css?v=8200002">
 </head>
 <body>
 
@@ -373,7 +373,7 @@
 
         <!-- ===== 举报处理 ===== -->
         <div id="tab-reports" class="tab-content">
-          <div class="page-head"><h2>举报处理</h2><div class="page-desc">玩家在游戏内使用 /report 交互式举报（选择被举报人 + 填写内容），在此处置</div></div>
+          <div class="page-head"><h2>举报处理</h2><div class="page-desc">玩家在游戏内使用 #report 交互式举报（选择被举报人 + 填写内容），在此处置</div></div>
           <div class="card">
             <div class="card-head"><h3>玩家举报</h3></div>
             <div class="card-body" style="padding:0;">
@@ -389,29 +389,31 @@
 
         <!-- ===== 日志中心 ===== -->
         <div id="tab-eventlogs" class="tab-content">
-          <div class="page-head"><h2>日志中心</h2><div class="page-desc">三类日志分开存储：玩家进出、房间记录、聊天记录。每条记录都带当时玩家和房间的完整信息，点击任意一行查看全部字段。</div></div>
+          <div class="page-head"><h2>日志中心</h2><div class="page-desc">三类日志分开存储：玩家进出、房间记录、聊天记录。每条记录都带当时玩家和房间的完整信息，点击任意一行查看全部字段。“终端输出”是服务器窗口打印的原始内容，按天保存在 logs/console/。</div></div>
           <div class="seg" id="elSeg">
             <button class="seg-btn active" data-kind="players" onclick="elSwitch('players')">玩家进出</button>
             <button class="seg-btn" data-kind="rooms" onclick="elSwitch('rooms')">房间记录</button>
             <button class="seg-btn" data-kind="chat" onclick="elSwitch('chat')">聊天记录</button>
+            <button class="seg-btn" data-kind="console" onclick="elSwitch('console')">终端输出</button>
           </div>
           <div class="card">
             <div class="card-head">
               <h3 id="elTitle">玩家进出</h3><span class="file-tag" id="elFile">logs/players/</span>
               <div class="spacer"></div>
-              <button class="btn btn-sm" onclick="elDownload()">下载 JSONL</button>
+              <button class="btn btn-sm" id="elDownloadBtn" onclick="elDownload()">下载 JSONL</button>
               <button class="btn btn-sm" id="elAutoBtn" onclick="elToggleAuto()">自动刷新：关</button>
             </div>
             <div class="card-body filter-bar">
               <div class="form-group"><label>日期</label><select id="elDate"></select></div>
-              <div class="form-group"><label>事件</label><select id="elEvent"></select></div>
-              <div class="form-group"><label>房间码</label><input type="text" id="elRoom" placeholder="如 ABCDEF" style="text-transform:uppercase;"></div>
-              <div class="form-group"><label>玩家</label><input type="text" id="elPlayer" placeholder="名字 / 好友码 / PUID / IP"></div>
+              <div class="form-group" id="elEventGroup"><label>事件</label><select id="elEvent"></select></div>
+              <div class="form-group" id="elRoomGroup"><label>房间码</label><input type="text" id="elRoom" placeholder="如 ABCDEF" style="text-transform:uppercase;"></div>
+              <div class="form-group" id="elPlayerGroup"><label>玩家</label><input type="text" id="elPlayer" placeholder="名字 / 好友码 / PUID / IP"></div>
               <div class="form-group" id="elTextGroup"><label>内容包含</label><input type="text" id="elText" placeholder="关键字"></div>
               <div class="form-group narrow"><label>条数</label><select id="elLimit"><option>100</option><option selected>200</option><option>500</option><option>1000</option></select></div>
               <div class="form-group narrow"><label>&nbsp;</label><button class="btn btn-primary" onclick="elLoad()">查询</button></div>
             </div>
-            <div class="table-wrap flush">
+            <pre id="elConsole" class="raw-json" style="display:none;margin:0;max-height:70vh;overflow:auto;white-space:pre-wrap;word-break:break-all;border-radius:0;"></pre>
+            <div class="table-wrap flush" id="elTableWrap">
               <table>
                 <thead id="elHead"></thead>
                 <tbody id="elBody"><tr><td><div class="empty-state"><p>加载中…</p></div></td></tr></tbody>
@@ -684,7 +686,7 @@
 
         <!-- ===== 称号系统 ===== -->
         <div id="tab-titles" class="tab-content">
-          <div class="page-head"><h2>称号系统</h2><div class="page-desc">给玩家名字加上富文本称号（玩家在游戏内可用 /title help 查看用法）</div></div>
+          <div class="page-head"><h2>称号系统</h2><div class="page-desc">给玩家名字加上富文本称号（玩家在游戏内可用 #title help 查看用法）</div></div>
           <div class="card">
             <div class="card-head"><h3>称号管理</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_titles.json">webadmin_titles.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveTitleSettings()">保存全部</button></div>
             <div class="card-body">
@@ -820,7 +822,7 @@
 
         <!-- ===== AI 聊天记录 ===== -->
         <div id="tab-aichats" class="tab-content">
-          <div class="page-head"><h2>AI 聊天记录</h2><div class="page-desc">面板 AI / Agent 任务 / 游戏内 /aichat 三类对话，支持分类与筛选（最多显示 100 条）</div></div>
+          <div class="page-head"><h2>AI 聊天记录</h2><div class="page-desc">面板 AI / Agent 任务 / 游戏内 #aichat 三类对话，支持分类与筛选（最多显示 100 条）</div></div>
           <div class="card">
             <div class="card-head">
               <h3>对话记录</h3>
@@ -860,7 +862,7 @@
 
         <!-- ===== AI 设置 ===== -->
         <div id="tab-aisettings" class="tab-content">
-          <div class="page-head"><h2>AI 设置</h2><div class="page-desc">游戏内 /aichat 与面板 AI 助手的模型、上下文、频率限制和接口配置</div></div>
+          <div class="page-head"><h2>AI 设置</h2><div class="page-desc">游戏内 #aichat 与面板 AI 助手的模型、上下文、频率限制和接口配置</div></div>
           <div class="card">
             <div class="card-head"><h3>AI 配置</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_ai.json">webadmin_ai.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveAiSettings()">保存全部</button></div>
             <div class="card-body">
@@ -868,7 +870,7 @@
 
               <div class="sub-section"><div class="sub-title">基础</div></div>
               <div class="form-row">
-                <div class="form-group"><label>游戏内 AI 聊天</label><select id="aiInGameEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">允许玩家在游戏里用 /aichat 和 AI 对话。关闭后命令会提示未开启。</div></div>
+                <div class="form-group"><label>游戏内 AI 聊天</label><select id="aiInGameEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">允许玩家在游戏里用 #aichat 和 AI 对话。关闭后命令会提示未开启。</div></div>
                 <div class="form-group"><label>默认模型</label><input type="text" id="aiModel" placeholder="glm-4.7-flash"><div class="hint">下方面板端点、游戏端点没有单独填写模型名时使用这个模型。</div></div>
                 <div class="form-group"><label>面板上下文条数</label><input type="number" id="aiMaxContext" min="0" max="100" value="20"><div class="hint">面板 AI 助手记住最近多少条消息（你的问题和 AI 回复各算一条）。0 = 不带上下文。</div></div>
               </div>
@@ -877,16 +879,16 @@
               <div class="sub-section"><div class="sub-title">游戏内上下文与输出</div></div>
               <div class="form-row">
                 <div class="form-group"><label>游戏内上下文条数</label><input type="number" id="aiGameMaxContext" min="0" max="100" value="20"><div class="hint">每位玩家单独保存，记住最近多少条消息。0 = 每次都是新对话。</div></div>
-                <div class="form-group"><label>闲置自动清空（分钟）</label><input type="number" id="aiGameCtxIdle" min="0" max="1440" value="30"><div class="hint">玩家隔这么久没再用 /aichat，就当作新话题清空上下文。0 = 不自动清空。</div></div>
+                <div class="form-group"><label>闲置自动清空（分钟）</label><input type="number" id="aiGameCtxIdle" min="0" max="1440" value="30"><div class="hint">玩家隔这么久没再用 #aichat，就当作新话题清空上下文。0 = 不自动清空。</div></div>
                 <div class="form-group"><label>富文本回复</label><select id="aiGameRichText"><option value="true">开启</option><option value="false">关闭（纯文本）</option></select><div class="hint">AI 用 Among Us 聊天支持的颜色、粗细、大小排版回复。</div></div>
                 <div class="form-group"><label>游戏内联网搜索</label><select id="aiGameWebSearch"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">游戏内回答是否允许联网，同时受下方「联网搜索总开关」限制。</div></div>
               </div>
-              <div class="hint">上下文只保存在内存里，服务端重启后清空；玩家可以在游戏里发送 /aichat clear 清空自己的上下文。</div>
+              <div class="hint">上下文只保存在内存里，服务端重启后清空；玩家可以在游戏里发送 #aichat clear 清空自己的上下文。</div>
 
               <div class="sub-section"><div class="sub-title">频率限制</div><div class="hint">滑动窗口：窗口秒数内最多 N 轮对话，超出时提示「发送太快了，请稍后再试」。管理员不受面板轮数限制。</div></div>
               <div class="form-row">
                 <div class="form-group"><label>游戏内窗口（秒）</label><input type="number" id="aiLimInGameSec" min="10" max="86400" value="60"><div class="hint">每位玩家的统计窗口长度，范围 10~86400。</div></div>
-                <div class="form-group"><label>游戏内轮数</label><input type="number" id="aiLimInGameRounds" min="1" max="100" value="5"><div class="hint">窗口内每位玩家最多发起几次 /aichat。</div></div>
+                <div class="form-group"><label>游戏内轮数</label><input type="number" id="aiLimInGameRounds" min="1" max="100" value="5"><div class="hint">窗口内每位玩家最多发起几次 #aichat。</div></div>
                 <div class="form-group"><label>面板非管理员窗口（秒）</label><input type="number" id="aiLimPanelSec" min="10" max="86400" value="100"><div class="hint">普通面板账号的统计窗口长度。</div></div>
                 <div class="form-group"><label>面板非管理员轮数</label><input type="number" id="aiLimPanelRounds" min="1" max="100" value="2"><div class="hint">例：100 秒 2 轮 = 第 3 条在 100 秒内会被拒绝。</div></div>
                 <div class="form-group"><label>联网搜索总开关</label><select id="aiWebSearch"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">开启 = 按需搜索（攻略、时效、事实类问题才联网）；关闭 = 永不联网。</div></div>
@@ -900,7 +902,7 @@
                 <div class="form-group"><label>模型名称</label><input type="text" id="aiPanelModel" placeholder="留空 = 默认模型" class="mono"><div class="hint">留空使用上方「默认模型」。</div></div>
               </div>
 
-              <div class="sub-section"><div class="sub-title">游戏内 AI 接口</div><div class="hint">玩家 /aichat 使用。</div></div>
+              <div class="sub-section"><div class="sub-title">游戏内 AI 接口</div><div class="hint">玩家 #aichat 使用。</div></div>
               <div class="form-row">
                 <div class="form-group"><label>API Key</label><input type="text" id="aiGameKey" placeholder="你的 API Key" class="mono"><div class="hint">同上：打码值表示已设置，清空后保存 = 删除。</div></div>
                 <div class="form-group"><label>接口地址（Base URL）</label><input type="text" id="aiGameBaseUrl" placeholder="如 https://api.openai.com/v1" class="mono"><div class="hint">留空使用所选格式的默认地址。</div></div>
@@ -984,16 +986,16 @@
               <div class="card-note">通过 <b>AstrBot</b> 收发 QQ 消息（AstrBot 可直接接入 QQ 官方机器人）。<br>
                 ① 发送：在 AstrBot 面板「设置 → OpenAPI」创建 API Key（勾选 <code>im</code> 权限）填到下方；推送会话填 AstrBot 的会话 ID（UMO）：在要推送的群里 @机器人 发 <code>#会话ID</code>（需先装好 AstrBot 插件），把回复整段复制过来，或者在下方「最近发过命令的群」里点「添加」。格式是 <code>机器人ID:GroupMessage:群ID</code>，QQ 官方机器人的群 ID 不是 QQ 群号，不要手写。<br>
                 ② 接收群命令：在 AstrBot 安装 <code>astrbot_plugin_fmpostor</code> 插件，填入本服务端地址和下方的桥接口令。<br>
-                QQ 官方机器人主动在群里发言（/m 推送、定时公告、订阅提醒）需要群主在群设置里打开「机器人主动在群聊内发言」；群命令的回复不受此限制。</div>
+                QQ 官方机器人主动在群里发言（#m 推送、定时公告、订阅提醒）需要群主在群设置里打开「机器人主动在群聊内发言」；群命令的回复不受此限制。</div>
               <div class="form-row">
-                <div class="form-group"><label>启用 QQ 广播</label><select id="monitorEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">关闭后 /m 推送和群命令都不再处理。</div></div>
+                <div class="form-group"><label>启用 QQ 广播</label><select id="monitorEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">关闭后 #m 推送和群命令都不再处理。</div></div>
                 <div class="form-group"><label>AstrBot 地址</label><input type="text" id="monitorAstrUrl" placeholder="如 http://127.0.0.1:6185" class="mono"><div class="hint">填 AstrBot WebUI 的地址（默认端口 6185），不是本服务端的 …/webadmin 地址。</div></div>
                 <div class="form-group"><label>AstrBot API Key</label><input type="text" id="monitorAstrKey" onfocus="this.select()" placeholder="abk_…（需要 im 权限）" class="mono"><div class="hint">在 AstrBot「设置 → OpenAPI」创建，需勾选 im 权限。</div></div>
               </div>
               <div class="form-group">
                 <label>推送会话（UMO，一行一个）</label>
                 <textarea id="monitorSessions" rows="3" placeholder="在群里 @机器人 发 #会话ID，把回复的会话 ID 整段粘贴到这里（一行一个）" class="mono"></textarea>
-                <div class="hint">/m 房间报告、定时公告会发到这里列出的每个会话。</div>
+                <div class="hint">#m 房间报告、定时公告会发到这里列出的每个会话。</div>
                 <div id="monitorSeenSessions" style="margin-top:6px;font-size:12px;"></div>
               </div>
               <div class="form-row">
@@ -1024,7 +1026,7 @@
                 <div class="hint">消息的样子完全由下面三个模板决定，排版用 Markdown 自己写（标题 <code>##</code>、加粗 <code>**文字**</code>、列表 <code>- </code>、引用 <code>&gt; </code>、分割线 <code>***</code>）。占位符只填入最基本的数据，比如 <code>{code}</code> 就是 <code>ABCDEF</code>、<code>{players}</code> 就是 <code>6</code>，不带任何表情和格式。右侧是实时预览（有在线房间时用真实房间，没有时用两个示例房间）。三个模板都随本卡片的「保存全部」一起保存。</div>
               </div>
                 <div class="tpl-editor" data-tpl="monitorRoomReportTemplate" data-kind="report" data-vars="msg">
-                  <div class="tpl-head"><div><div class="sub-title">消息一 · 房间报告</div><div class="hint">房主在游戏里发 /m 时推送到订阅的群。<code>{rooms}</code> 的每一行由下面的「房间行模板」生成。</div></div><div class="spacer"></div><button class="btn btn-ghost btn-xs tpl-full-btn" onclick="tplToggleFull('monitorRoomReportTemplate')">全屏编辑</button><button class="btn btn-ghost btn-xs" onclick="resetMonitorTemplate('monitorRoomReportTemplate','defaultRoomReportTemplate')">恢复默认</button></div>
+                  <div class="tpl-head"><div><div class="sub-title">消息一 · 房间报告</div><div class="hint">房主在游戏里发 #m 时推送到订阅的群。<code>{rooms}</code> 的每一行由下面的「房间行模板」生成。</div></div><div class="spacer"></div><button class="btn btn-ghost btn-xs tpl-full-btn" onclick="tplToggleFull('monitorRoomReportTemplate')">全屏编辑</button><button class="btn btn-ghost btn-xs" onclick="resetMonitorTemplate('monitorRoomReportTemplate','defaultRoomReportTemplate')">恢复默认</button></div>
                   <div class="rich-bar tpl-bar" data-for="monitorRoomReportTemplate"></div>
                   <div class="tpl-grid">
                     <div class="tpl-edit-col"><textarea id="monitorRoomReportTemplate" class="rich-input tpl-input" rows="12" spellcheck="false"></textarea><div class="tpl-count" id="monitorRoomReportTemplateCount"></div></div>
@@ -1049,11 +1051,11 @@
                 </div>
                 <div class="form-group" style="margin-top:12px;"><label>没有房间时 {rooms} 显示的文字</label><input type="text" id="monitorEmptyRoomsText" maxlength="200" placeholder="暂时没有在线房间"><div class="hint">留空使用默认「暂时没有在线房间」。</div></div>
 
-              <div style="font-size:12px;color:var(--text-muted);line-height:1.7;margin-top:10px;">群内命令经 AstrBot 插件转发，命令名以上方「QQ 群命令」为准（默认 <code>#在线状态</code> · <code>#订阅 房间号</code> · <code>#退订 房间号</code> · <code>#会话ID</code> · <code>#帮助</code>）。房主游戏内 <code>/m</code> 推送房间报告，<code>/m 备注</code> 报告中本房间附一次性备注。</div>
+              <div style="font-size:12px;color:var(--text-muted);line-height:1.7;margin-top:10px;">群内命令经 AstrBot 插件转发，命令名以上方「QQ 群命令」为准（默认 <code>#在线状态</code> · <code>#订阅 房间号</code> · <code>#退订 房间号</code> · <code>#会话ID</code> · <code>#帮助</code>）。房主游戏内 <code>#m</code> 推送房间报告，<code>#m 备注</code> 报告中本房间附一次性备注。</div>
             </div>
           </div>
           <div class="card">
-            <div class="card-head"><h3>QQ 群广播统计</h3><span class="file-tag" title="保存在服务端程序目录下的 webadmin_broadcaststats.json">webadmin_broadcaststats.json</span><span class="card-desc">QQ 侧记录发送者昵称与命令；游戏内 /m 记录好友代码+玩家名</span><div class="spacer" style="flex:1;"></div><button class="btn btn-ghost btn-sm" onclick="clearBStats()">🗑 清空统计</button></div>
+            <div class="card-head"><h3>QQ 群广播统计</h3><span class="file-tag" title="保存在服务端程序目录下的 webadmin_broadcaststats.json">webadmin_broadcaststats.json</span><span class="card-desc">QQ 侧记录发送者昵称与命令；游戏内 #m 记录好友代码+玩家名</span><div class="spacer" style="flex:1;"></div><button class="btn btn-ghost btn-sm" onclick="clearBStats()">🗑 清空统计</button></div>
             <div class="card-body" style="padding:0;">
               <div style="max-height:360px;overflow:auto;">
                 <table class="data-table"><thead><tr><th>时间</th><th>来源</th><th>发送者 / 订阅者</th><th>群号</th><th>内容</th><th></th></tr></thead><tbody id="bStatsBody"><tr><td colspan="6" class="empty">加载中...</td></tr></tbody></table>
@@ -1277,14 +1279,14 @@
       </div>
     </div>
   </div>
-  <script src="js/i18n.js?v=8200001"></script>
-  <script src="js/i18n-extra.js?v=8200001"></script>
-  <script src="js/i18n-extra2.js?v=8200001"></script>
-  <script src="js/i18n-extra3.js?v=8200001"></script>
-  <script src="js/i18n-extra4.js?v=8200001"></script>
-  <script src="js/app.js?v=8200001"></script>
-  <script src="js/search.js?v=8200001"></script>
-  <script src="js/console.js?v=8200001"></script>
-  <script src="js/mobile.js?v=8200001"></script>
+  <script src="js/i18n.js?v=8200002"></script>
+  <script src="js/i18n-extra.js?v=8200002"></script>
+  <script src="js/i18n-extra2.js?v=8200002"></script>
+  <script src="js/i18n-extra3.js?v=8200002"></script>
+  <script src="js/i18n-extra4.js?v=8200002"></script>
+  <script src="js/app.js?v=8200002"></script>
+  <script src="js/search.js?v=8200002"></script>
+  <script src="js/console.js?v=8200002"></script>
+  <script src="js/mobile.js?v=8200002"></script>
 </body>
 </html>

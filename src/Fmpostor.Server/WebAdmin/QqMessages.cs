@@ -206,7 +206,7 @@ public static class QqMessages
         return f.Blocks(
             f.Title("📖 " + f.T(serverName) + " · 群命令"),
             f.Lines(items),
-            f.Note("🎮 房主在游戏内发送 /m 推送房间报告，/m 备注 可给本房间附一条一次性备注"));
+            f.Note("🎮 房主在游戏内发送 #m 或 /cdj send 推送房间报告，#m 备注 可给本房间附一条一次性备注"));
     }
 
     public static string SessionIdReply(string format, string session)

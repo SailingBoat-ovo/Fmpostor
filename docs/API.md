@@ -79,7 +79,7 @@
 | `current.inPps` / `outPps` | 游戏流量：每秒收到 / 发出的包数（最近 10 秒平均） |
 | `current.inMbps` / `outMbps` | 游戏流量带宽 |
 | `totals.connections` / `roomsCreated` | 本次启动以来的游戏连接总数（重连会再算一次）/ 开房总数 |
-| `rooms[]` | 当前房间。`state` 为 `waiting` 或 `playing`；`remark` 是房主用 `/m 备注` 写的备注。私密房间和房主用 `/m off` 关掉广播的房间 `hidden` 为 `true`，不给出房号、房主和备注 |
+| `rooms[]` | 当前房间。`state` 为 `waiting` 或 `playing`；`remark` 是房主用 `#m 备注` 或 `/cdj send 备注` 写的备注。私密房间和房主用 `#m off` 关掉广播的房间 `hidden` 为 `true`，不给出房号、房主和备注 |
 | `system` | 服务器资源：CPU 使用率、本进程 CPU、内存、本进程内存、网卡带宽 |
 | `history` | 最近 36 小时，每 5 分钟一行，列顺序见 `columns`。人数、房间、对局、流量取这 5 分钟的峰值；`cpu`、`processCpu` 是千分比（125 = 12.5%）；内存（MB）和网卡带宽（kbps）取平均。服务端没运行的时段没有行，可以据此算在线率。保存在 `logs/status-history.json`，重启后保留 |
 
@@ -260,6 +260,9 @@
 | POST | `/api/eventlogs/query` | 登录 | 见下 | 查询记录，最新的在前 |
 | GET | `/api/eventlogs/chatrooms` | 登录 | `?date` | 某天有聊天的房间 |
 | GET | `/api/eventlogs/download` | 登录 | `?kind`、`?date` | 下载当天的 JSONL 原文件 |
+| GET | `/api/consolelogs/dates` | 登录 | | 有终端输出文件的日期（`logs/console/`），最新的在前 |
+| GET | `/api/consolelogs/tail` | 登录 | `?date`（默认今天）、`?lines`（1–5000，默认 500）、`?search` | 当天最后若干行终端输出；`total` 是符合条件的总行数 |
+| GET | `/api/consolelogs/download` | 登录 | `?date` | 下载当天的终端输出 `.log` 文件 |
 | GET | `/api/system/monitor` | 登录 | | CPU 型号、内存、磁盘、网络、进程占用和最近 3 分钟曲线 |
 
 `POST /webadmin/api/eventlogs/query`：
@@ -353,7 +356,7 @@ The answer looks like the example in the Chinese section above.
 | `current.inPps` / `outPps` | game traffic: packets received / sent per second (last 10 seconds) |
 | `current.inMbps` / `outMbps` | game traffic bandwidth |
 | `totals.connections` / `roomsCreated` | game connections (a reconnect counts again) / rooms created since this start |
-| `rooms[]` | current rooms. `state` is `waiting` or `playing`; `remark` is the host's `/m` note. Private rooms and rooms whose host turned broadcasts off (`/m off`) have `hidden: true` and no code, host or remark |
+| `rooms[]` | current rooms. `state` is `waiting` or `playing`; `remark` is the host's `#m` / `/cdj send` note. Private rooms and rooms whose host turned broadcasts off (`#m off`) have `hidden: true` and no code, host or remark |
 | `system` | machine load: CPU, server process CPU, memory, server process memory, network bandwidth |
 | `history` | the last 36 hours, one row per 5 minutes, columns as listed in `columns`. Players, rooms, games and traffic are the peak of those 5 minutes; `cpu` and `processCpu` are in tenths of a percent (125 = 12.5%); memory (MB) and network (kbps) are averages. Periods when the server was not running have no rows, so uptime can be derived from the gaps. Stored in `logs/status-history.json`, kept across restarts |
 
@@ -534,6 +537,9 @@ Three logs, one JSONL file per day (one JSON record per line): `logs/players/` (
 | POST | `/api/eventlogs/query` | login | see below | query records, newest first |
 | GET | `/api/eventlogs/chatrooms` | login | `?date` | rooms that chatted that day |
 | GET | `/api/eventlogs/download` | login | `?kind`, `?date` | the day's raw JSONL file |
+| GET | `/api/consolelogs/dates` | login | | days that have a terminal-output file (`logs/console/`), newest first |
+| GET | `/api/consolelogs/tail` | login | `?date` (default today), `?lines` (1–5000, default 500), `?search` | the day's last lines of terminal output; `total` counts every matching line |
+| GET | `/api/consolelogs/download` | login | `?date` | the day's terminal output as a `.log` file |
 | GET | `/api/system/monitor` | login | | CPU model, memory, disks, network, process usage and a 3-minute history |
 
 `POST /webadmin/api/eventlogs/query`:

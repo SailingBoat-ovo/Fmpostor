@@ -47,6 +47,9 @@ namespace Fmpostor.Server
     {
         private static int Main(string[] args)
         {
+            // Everything printed to the terminal is also kept in logs/console/yyyy-MM-dd.log.
+            Fmpostor.Server.Http.ConsoleLogFile.Install();
+
             Log.Logger = new LoggerConfiguration()
                 .WriteTo.Console()
                 .CreateBootstrapLogger();

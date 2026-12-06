@@ -104,7 +104,7 @@ public class RoomTransferService
         {
             if (e.ClientPlayer.Character != null)
             {
-                await e.ClientPlayer.Character.SendChatToPlayerAsync("未找到该ID的玩家，请重新输入/nexthost查看列表。", e.ClientPlayer.Character);
+                await e.ClientPlayer.Character.SendChatToPlayerAsync("未找到该ID的玩家，请重新输入 #nexthost 查看列表。", e.ClientPlayer.Character);
             }
 
             game.Items.Remove(PendingKey);

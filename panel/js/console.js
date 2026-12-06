@@ -164,23 +164,30 @@
   window.elSwitch = function (kind) {
     el_state.kind = kind;
     document.querySelectorAll('#elSeg .seg-btn').forEach(function (b) { b.classList.toggle('active', b.dataset.kind === kind); });
-    el('elTitle').textContent = { players: '玩家进出', rooms: '房间记录', chat: '聊天记录' }[kind];
-    el('elEvent').innerHTML = EVENTS[kind].map(function (e) { return '<option value="' + e[0] + '">' + h(e[1]) + '</option>'; }).join('');
-    el('elTextGroup').style.display = kind === 'chat' ? '' : 'none';
+    var isConsole = kind === 'console';
+    el('elTitle').textContent = { players: '玩家进出', rooms: '房间记录', chat: '聊天记录', console: '终端输出' }[kind];
+    if (!isConsole) el('elEvent').innerHTML = EVENTS[kind].map(function (e) { return '<option value="' + e[0] + '">' + h(e[1]) + '</option>'; }).join('');
+    el('elTextGroup').style.display = (kind === 'chat' || isConsole) ? '' : 'none';
+    ['elEventGroup', 'elRoomGroup', 'elPlayerGroup'].forEach(function (id) { el(id).style.display = isConsole ? 'none' : ''; });
+    el('elConsole').style.display = isConsole ? '' : 'none';
+    el('elTableWrap').style.display = isConsole ? 'none' : '';
+    el('elDownloadBtn').textContent = isConsole ? '下载 LOG' : '下载 JSONL';
     elLoadDates().then(function () { window.elLoad(); });
   };
   function elLoadDates() {
-    return api('GET', '/api/eventlogs/dates?kind=' + el_state.kind).then(function (d) {
+    var url = el_state.kind === 'console' ? '/api/consolelogs/dates' : '/api/eventlogs/dates?kind=' + el_state.kind;
+    return api('GET', url).then(function (d) {
       var sel = el('elDate'); var prev = sel.value;
       var dates = (d && d.dates) || []; var today = (d && d.today) || todayStr();
       if (dates.indexOf(today) < 0) dates.unshift(today);
       sel.innerHTML = dates.map(function (x) { return '<option value="' + x + '">' + x + (x === today ? '（今天）' : '') + '</option>'; }).join('');
       if (prev && dates.indexOf(prev) >= 0) sel.value = prev;
-      el('elFile').textContent = 'logs/' + el_state.kind + '/' + sel.value + '.jsonl';
+      el('elFile').textContent = 'logs/' + el_state.kind + '/' + sel.value + (el_state.kind === 'console' ? '.log' : '.jsonl');
     });
   }
   window.elLoad = async function () {
     var kind = el_state.kind;
+    if (kind === 'console') { return elLoadConsole(); }
     el('elFile').textContent = 'logs/' + kind + '/' + (el('elDate').value || todayStr()) + '.jsonl';
     var body = { kind: kind, date: el('elDate').value, event: el('elEvent').value, room: el('elRoom').value.trim().toUpperCase(),
       player: el('elPlayer').value.trim(), text: kind === 'chat' ? el('elText').value.trim() : '', limit: parseInt(el('elLimit').value, 10) || 200 };
@@ -189,6 +196,19 @@
     el_state.records = d.records || [];
     renderEl();
   };
+  async function elLoadConsole() {
+    var date = el('elDate').value || todayStr();
+    el('elFile').textContent = 'logs/console/' + date + '.log';
+    var limit = Math.max(parseInt(el('elLimit').value, 10) || 200, 200) * 2;
+    var q = '/api/consolelogs/tail?date=' + encodeURIComponent(date) + '&lines=' + limit + '&search=' + encodeURIComponent(el('elText').value.trim());
+    var d = await api('GET', q);
+    var box = el('elConsole');
+    if (!d || !d.success) { box.textContent = (d && d.message) || '加载失败'; return; }
+    var nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.textContent = (d.lines && d.lines.length) ? d.lines.join('\n') : '这一天没有终端输出（升级到本版本之后才开始记录）';
+    if (nearBottom || !box.dataset.loaded) box.scrollTop = box.scrollHeight;
+    box.dataset.loaded = '1';
+  }
   function renderEl() {
     var kind = el_state.kind, recs = el_state.records;
     var heads = {
@@ -258,10 +278,12 @@
     var date = el('elDate').value || todayStr();
     try {
       var headers = {}; if (state.token) headers['Authorization'] = 'Bearer ' + state.token;
-      var res = await fetch(baseUrl() + '/api/eventlogs/download?kind=' + el_state.kind + '&date=' + date, { headers: headers });
+      var isConsole = el_state.kind === 'console';
+      var url = isConsole ? '/api/consolelogs/download?date=' + date : '/api/eventlogs/download?kind=' + el_state.kind + '&date=' + date;
+      var res = await fetch(baseUrl() + url, { headers: headers });
       if (!res.ok) { toast('这一天没有日志文件', 'error'); return; }
       var blob = await res.blob(); var a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = el_state.kind + '-' + date + '.jsonl'; document.body.appendChild(a); a.click();
+      a.href = URL.createObjectURL(blob); a.download = el_state.kind + '-' + date + (isConsole ? '.log' : '.jsonl'); document.body.appendChild(a); a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     } catch (e) { toast('下载失败：' + e.message, 'error'); }
   };

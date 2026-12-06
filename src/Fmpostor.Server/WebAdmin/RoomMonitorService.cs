@@ -949,7 +949,31 @@ public class RoomMonitorService : IEventListener, IDisposable
     [EventListener]
     public async ValueTask OnPlayerChat(IPlayerChatEvent e)
     {
-        var message = e.Message.Trim();
+        // 命令以 # 开头：#m / #m 备注 / #m on / #m off。/cdj send [备注] 与 #m [备注] 相同。
+        var message = ChatCommands.Canonical(e.Message);
+        if (message == null)
+        {
+            return;
+        }
+
+        if (ChatCommands.IsCdj(message))
+        {
+            var rest = message[4..].Trim();
+            if (rest.Equals("send", StringComparison.OrdinalIgnoreCase) || rest.StartsWith("send ", StringComparison.OrdinalIgnoreCase))
+            {
+                message = ("/m " + rest[4..].Trim()).TrimEnd();
+            }
+            else
+            {
+                e.IsCancelled = true;
+                if (e.PlayerControl != null)
+                {
+                    await e.PlayerControl.SendChatToPlayerAsync("用法：/cdj send [备注]（房主把房间推送到 QQ 群）", e.PlayerControl);
+                }
+
+                return;
+            }
+        }
 
         // /m：推送房间报告；/m <内容>：推送房间报告，并在本房间条目下附带一次性备注（发送后清除）。
         if (message == "/m" || (message.StartsWith("/m ", StringComparison.Ordinal) && message != "/m on" && message != "/m off"))
@@ -1015,8 +1039,8 @@ public class RoomMonitorService : IEventListener, IDisposable
         {
             await e.PlayerControl.SendChatToPlayerAsync(
                 isOn
-                    ? "您已开启广播，您的房间将会被BOT公开到QQ群。如需关闭请输入/m off"
-                    : "您已关闭广播，您的房间不会被BOT公开到QQ群。如需重新开启请输入/m on",
+                    ? "您已开启广播，您的房间将会被BOT公开到QQ群。如需关闭请输入 #m off"
+                    : "您已关闭广播，您的房间不会被BOT公开到QQ群。如需重新开启请输入 #m on",
                 e.PlayerControl);
         }
 

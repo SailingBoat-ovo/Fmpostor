@@ -335,7 +335,7 @@ public sealed class EventLogService : IEventListener, IDisposable
             {
                 kind = mark.Kind;
             }
-            else if (message.TrimStart().StartsWith('/'))
+            else if (ChatCommands.Canonical(message) != null)
             {
                 kind = "command";
             }

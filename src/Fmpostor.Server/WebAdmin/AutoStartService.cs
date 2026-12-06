@@ -57,7 +57,7 @@ public class AutoStartService : IEventListener
         {
             if (e.ClientPlayer.Character != null)
             {
-                await e.ClientPlayer.Character.SendChatToPlayerAsync("用法：/auto on 或 /auto off\n使用 /auto help 查看帮助", e.ClientPlayer.Character);
+                await e.ClientPlayer.Character.SendChatToPlayerAsync("用法：#auto on 或 #auto off\n使用 #auto help 查看帮助", e.ClientPlayer.Character);
             }
 
             return;
@@ -97,7 +97,7 @@ public class AutoStartService : IEventListener
                 if (e.ClientPlayer.Character != null)
                 {
                     await e.ClientPlayer.Character.SendChatToPlayerAsync(
-                        "=== 自动开局帮助 ===\n/auto on - 开启自动开局\n/auto off - 关闭自动开局\n/auto starttime <秒数> - 人满后倒计时（默认5秒，1-60）\n/auto coldtime <秒数> - 结束后冷却（默认30秒，0-300，0=关闭）\n/auto help - 帮助",
+                        "=== 自动开局帮助 ===\n#auto on - 开启自动开局\n#auto off - 关闭自动开局\n#auto starttime <秒数> - 人满后倒计时（默认5秒，1-60）\n#auto coldtime <秒数> - 结束后冷却（默认30秒，0-300，0=关闭）\n#auto help - 帮助",
                         e.ClientPlayer.Character);
                 }
 
@@ -106,7 +106,7 @@ public class AutoStartService : IEventListener
             default:
                 if (e.ClientPlayer.Character != null)
                 {
-                    await e.ClientPlayer.Character.SendChatToPlayerAsync("未知命令。使用 /auto help 查看帮助", e.ClientPlayer.Character);
+                    await e.ClientPlayer.Character.SendChatToPlayerAsync("未知命令。使用 #auto help 查看帮助", e.ClientPlayer.Character);
                 }
 
                 break;
@@ -119,7 +119,7 @@ public class AutoStartService : IEventListener
         {
             if (e.ClientPlayer.Character != null)
             {
-                await e.ClientPlayer.Character.SendChatToPlayerAsync("用法：/auto starttime <1~60秒>\n例如：/auto starttime 10", e.ClientPlayer.Character);
+                await e.ClientPlayer.Character.SendChatToPlayerAsync("用法：#auto starttime <1~60秒>\n例如：#auto starttime 10", e.ClientPlayer.Character);
             }
 
             return;
@@ -138,7 +138,7 @@ public class AutoStartService : IEventListener
         {
             if (e.ClientPlayer.Character != null)
             {
-                await e.ClientPlayer.Character.SendChatToPlayerAsync("用法：/auto coldtime <0~300秒>\n例如：/auto coldtime 15\n设为0则关闭冷却功能。", e.ClientPlayer.Character);
+                await e.ClientPlayer.Character.SendChatToPlayerAsync("用法：#auto coldtime <0~300秒>\n例如：#auto coldtime 15\n设为0则关闭冷却功能。", e.ClientPlayer.Character);
             }
 
             return;

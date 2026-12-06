@@ -139,6 +139,69 @@ public class EventLogController : ControllerBase
         return File(stream, "application/x-ndjson", kind + "-" + Path.GetFileName(path));
     }
 
+    /// <summary>GET /webadmin/api/consolelogs/dates — days that have a terminal-output file (newest first).</summary>
+    [HttpGet("api/consolelogs/dates")]
+    public IActionResult ConsoleDates()
+    {
+        if (SessionUser() == null)
+        {
+            return Denied();
+        }
+
+        return Ok(new
+        {
+            success = true,
+            today = DateTime.Now.ToString("yyyy-MM-dd"),
+            folder = "logs/console",
+            dates = Fmpostor.Server.Http.ConsoleLogFile.Dates(),
+        });
+    }
+
+    /// <summary>GET /webadmin/api/consolelogs/tail?date=&amp;lines=&amp;search= — the last lines printed to the terminal that day.</summary>
+    [HttpGet("api/consolelogs/tail")]
+    public IActionResult ConsoleTail([FromQuery] string? date, [FromQuery] int? lines, [FromQuery] string? search)
+    {
+        if (SessionUser() == null)
+        {
+            return Denied();
+        }
+
+        var day = string.IsNullOrEmpty(date) ? DateTime.Now.ToString("yyyy-MM-dd") : date;
+        if (!Fmpostor.Server.Http.ConsoleLogFile.IsValidDate(day))
+        {
+            return BadRequest(new { success = false, message = "Bad date." });
+        }
+
+        var max = Math.Clamp(lines ?? 500, 1, 5000);
+        var (result, total) = Fmpostor.Server.Http.ConsoleLogFile.Tail(day, max, string.IsNullOrWhiteSpace(search) ? null : search.Trim());
+        return Ok(new { success = true, date = day, total, lines = result });
+    }
+
+    /// <summary>GET /webadmin/api/consolelogs/download?date= — the day's terminal-output file.</summary>
+    [HttpGet("api/consolelogs/download")]
+    public IActionResult ConsoleDownload([FromQuery] string? date)
+    {
+        if (SessionUser() == null)
+        {
+            return Denied();
+        }
+
+        var day = string.IsNullOrEmpty(date) ? DateTime.Now.ToString("yyyy-MM-dd") : date;
+        if (!Fmpostor.Server.Http.ConsoleLogFile.IsValidDate(day))
+        {
+            return BadRequest(new { success = false, message = "Bad date." });
+        }
+
+        var path = Fmpostor.Server.Http.ConsoleLogFile.PathFor(day);
+        if (!System.IO.File.Exists(path))
+        {
+            return NotFound(new { success = false, message = "No log for that day." });
+        }
+
+        var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return File(stream, "text/plain; charset=utf-8", "console-" + day + ".log");
+    }
+
     /// <summary>GET /webadmin/api/system/monitor — host specs and live usage.</summary>
     [HttpGet("api/system/monitor")]
     public IActionResult SystemMonitor()

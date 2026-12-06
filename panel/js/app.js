@@ -714,7 +714,7 @@ async function changePassword() {
   else if (d) { toast(d.message, 'error'); }
 }
 
-// ============== REPORTS (in-game /report) ==============
+// ============== REPORTS (in-game #report) ==============
 async function loadReports() {
   const d = await api('GET', '/api/reports');
   const tb = $('reportsBody');

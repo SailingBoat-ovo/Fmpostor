@@ -149,7 +149,7 @@ public sealed class RoomInfoCommandService
 
         if (!int.TryParse(argument, out var value) || value < MinMaxPlayers || value > MaxMaxPlayers)
         {
-            await me.SendChatToPlayerAsync($"用法：/maxplayers <人数>（{MinMaxPlayers}~{MaxMaxPlayers}）", me);
+            await me.SendChatToPlayerAsync($"用法：#maxplayers <人数>（{MinMaxPlayers}~{MaxMaxPlayers}）", me);
             return;
         }
 

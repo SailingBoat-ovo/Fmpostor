@@ -18,9 +18,20 @@
 #### 📊 公开状态接口 `/api/status` 扩展
 
 - 新增：等待中 / 对局中房间数、游戏流量（每秒收发包数和带宽）、当前房间列表、服务器资源（CPU、内存、网卡带宽）、最近 36 小时每 5 分钟一行的历史（人数、房间、流量、CPU、内存）。
-- 房间列表里，私密房间和房主用 `/m off` 关掉广播的房间不给出房号、房主和备注，只有人数和状态。
+- 房间列表里，私密房间和房主用 `#m off` 关掉广播的房间不给出房号、房主和备注，只有人数和状态。
 - 历史保存在 `logs/status-history.json`，重启后保留；服务端没运行的时段没有记录，可以据此算在线率。加 `?history=false` 可以不返回历史。
 - 删除 `/api/counts`：同样的数据在 `/api/status` 的 `current` 和 `totals` 里。字段说明见 [docs/API.md](docs/API.md)。
+
+#### ⌨️ 游戏内命令改用 `#` 开头
+
+- 所有游戏内命令从 `/` 改成 `#`：`#help`、`#m`、`#report`、`#players`、`#title`、`#auto`、`#nexthost`、`#d`、`#maxplayers`、`#aichat`、`#kick`、`#ban` 等，用法不变。以 `/` 开头的消息按普通聊天处理（房主模组自己的 `/` 命令不受影响）。
+- 例外：新增 `/cdj send [备注]`，作用同 `#m [备注]`，房主把房间推送到 QQ 群，可带备注。
+- 面板、帮助文字、QQ 消息里的命令提示同步改为 `#`。
+
+#### 🖥 终端输出单独保存
+
+- 服务端窗口打印的全部内容（启动横幅和每一行日志）按天另存到 `logs/console/yyyy-MM-dd.log`，去掉颜色代码，窗口显示不变。
+- 面板「日志中心」新增「终端输出」：按日期查看最近的输出、按关键字搜索、下载当天文件。接口见 [docs/API.md](docs/API.md)。
 
 #### 🧹 其他
 
@@ -368,9 +379,20 @@ Previous version: Max-810.0-20261205. Upgrade in one click from the panel's auto
 #### 📊 Public status endpoint `/api/status` extended
 
 - New: waiting / playing room counts, game traffic (packets per second and bandwidth), the current room list, machine load (CPU, memory, network) and the last 36 hours, one row per 5 minutes (players, rooms, traffic, CPU, memory).
-- Private rooms and rooms whose host turned broadcasts off (`/m off`) are listed without code, host or remark: only players and state.
+- Private rooms and rooms whose host turned broadcasts off (`#m off`) are listed without code, host or remark: only players and state.
 - The history is kept in `logs/status-history.json` across restarts; periods when the server was not running have no rows, so uptime can be derived. `?history=false` leaves it out.
 - `/api/counts` is removed: the same numbers are in `current` and `totals` of `/api/status`. See [docs/API.md](docs/API.md).
+
+#### ⌨️ In-game commands start with `#`
+
+- Every in-game command moves from `/` to `#`: `#help`, `#m`, `#report`, `#players`, `#title`, `#auto`, `#nexthost`, `#d`, `#maxplayers`, `#aichat`, `#kick`, `#ban` and so on, same arguments. Messages starting with `/` are ordinary chat (host mods' own `/` commands are unaffected).
+- One exception: the new `/cdj send [note]` does what `#m [note]` does, the host pushes the room to the QQ groups, with an optional note.
+- The panel, help text and QQ messages show the `#` commands.
+
+#### 🖥 Terminal output saved on its own
+
+- Everything the server window prints (the start-up banner and every log line) is also saved daily in `logs/console/yyyy-MM-dd.log`, without colour codes. The window itself is unchanged.
+- The panel's Log center gets a 终端输出 (terminal output) view: recent output by date, keyword search and a download of the day's file. Endpoints in [docs/API.md](docs/API.md).
 
 #### 🧹 Other
 
