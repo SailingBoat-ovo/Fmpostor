@@ -120,7 +120,7 @@ public class RoomMonitorService : IEventListener, IDisposable
     private readonly string _panelPrefix;
     private readonly int _httpPort;
     private readonly object _subsLock = new();
-    private Dictionary<string, List<RoomSubscription>> _subs = new();
+    private Dictionary<string, List<RoomSubscription>> _subs = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
     private RoomMonitorStore _store;
     private long _fileVersion = -1;
@@ -129,6 +129,7 @@ public class RoomMonitorService : IEventListener, IDisposable
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        PropertyNameCaseInsensitive = true,
         WriteIndented = true,
     };
 
@@ -151,7 +152,8 @@ public class RoomMonitorService : IEventListener, IDisposable
         _filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, config.Value.RoomMonitorFile);
 
         // 订阅改为按会话(UMO)记录, 与以前按 QQ 号记录的文件格式不同, 所以用新文件名。
-        _subsFile = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "webadmin_subscriptions.json");
+        var subsDir = Path.GetDirectoryName(_filePath) ?? AppDomain.CurrentDomain.BaseDirectory;
+        _subsFile = Path.Combine(subsDir, "webadmin_subscriptions.json");
         _store = new RoomMonitorStore();
         Load();
         LoadSubs();
@@ -159,6 +161,7 @@ public class RoomMonitorService : IEventListener, IDisposable
 
     public void Start()
     {
+        PruneStaleSubscriptions();
         _eventRegistration ??= _eventManager.RegisterListener(this);
         _logger.LogInformation("[RoomMonitor] Started (enabled={Enabled}, sessions={Count}).",
             _store.Settings.Enabled, _store.Settings.TargetSessions.Count);
@@ -1064,7 +1067,56 @@ public class RoomMonitorService : IEventListener, IDisposable
                 var data = JsonSerializer.Deserialize<Dictionary<string, List<RoomSubscription>>>(File.ReadAllText(_subsFile), JsonOptions);
                 if (data != null)
                 {
-                    _subs = data;
+                    var normalized = new Dictionary<string, List<RoomSubscription>>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var (key, list) in data)
+                    {
+                        var code = (key ?? "").Trim().ToUpperInvariant();
+                        if (code.Length == 0 || list == null || list.Count == 0)
+                        {
+                            continue;
+                        }
+
+                        if (!normalized.TryGetValue(code, out var target))
+                        {
+                            target = new List<RoomSubscription>();
+                            normalized[code] = target;
+                        }
+
+                        foreach (var sub in list)
+                        {
+                            if (sub == null)
+                            {
+                                continue;
+                            }
+
+                            var sess = (sub.Session ?? "").Trim();
+                            var sid = (sub.SenderId ?? "").Trim();
+                            if (sess.Length == 0)
+                            {
+                                continue;
+                            }
+
+                            if (!target.Any(s => s.Session == sess && s.SenderId == sid))
+                            {
+                                target.Add(new RoomSubscription
+                                {
+                                    Session = sess,
+                                    SenderId = sid,
+                                    SenderName = (sub.SenderName ?? "").Trim(),
+                                });
+                            }
+                        }
+
+                        if (target.Count == 0)
+                        {
+                            normalized.Remove(code);
+                        }
+                    }
+
+                    lock (_subsLock)
+                    {
+                        _subs = normalized;
+                    }
                 }
             }
         }
@@ -1086,16 +1138,59 @@ public class RoomMonitorService : IEventListener, IDisposable
         }
     }
 
+    private void PruneStaleSubscriptions()
+    {
+        var activeCodes = _gameManager.Games
+            .Where(g => g.GameState != GameStates.Destroyed)
+            .Select(g => g.Code.ToString())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+
+        lock (_subsLock)
+        {
+            var stale = _subs.Keys.Where(k => !activeCodes.Contains(k)).ToList();
+            if (stale.Count == 0)
+            {
+                return;
+            }
+
+            foreach (var code in stale)
+            {
+                _subs.Remove(code);
+            }
+
+            SaveSubs();
+            _logger.LogInformation("[RoomMonitor] Pruned {Count} stale room subscription(s).", stale.Count);
+        }
+    }
+
     private static bool IsRoomCode(string roomCode) => System.Text.RegularExpressions.Regex.IsMatch(roomCode, "^[A-Z]{4,10}$");
 
     private string Subscribe(string session, string senderId, string senderName, string roomCode, string format, QqCommandSet cmds)
     {
-        roomCode = roomCode.ToUpperInvariant();
+        roomCode = (roomCode ?? "").Trim().ToUpperInvariant();
+        session = (session ?? "").Trim();
+        senderId = (senderId ?? "").Trim();
+        senderName = (senderName ?? "").Trim();
+
         if (!IsRoomCode(roomCode))
         {
             return QqMessages.SubscribeBadCode(format, cmds.Subscribe[0]);
         }
 
+        if (string.IsNullOrWhiteSpace(session))
+        {
+            return QqMessages.SubscribeNoSession(format);
+        }
+
+        var game = _gameManager.Games.FirstOrDefault(g =>
+            g.GameState != GameStates.Destroyed
+            && string.Equals(g.Code.ToString(), roomCode, StringComparison.OrdinalIgnoreCase));
+        if (game == null)
+        {
+            return QqMessages.SubscribeRoomNotFound(format, roomCode, cmds.Status[0]);
+        }
+
+        roomCode = game.Code.ToString();
         var already = false;
 
         lock (_subsLock)
@@ -1124,7 +1219,11 @@ public class RoomMonitorService : IEventListener, IDisposable
 
     private string Unsubscribe(string session, string senderId, string senderName, string roomCode, string format, QqCommandSet cmds)
     {
-        roomCode = roomCode.ToUpperInvariant();
+        roomCode = (roomCode ?? "").Trim().ToUpperInvariant();
+        session = (session ?? "").Trim();
+        senderId = (senderId ?? "").Trim();
+        senderName = (senderName ?? "").Trim();
+
         if (!IsRoomCode(roomCode))
         {
             return QqMessages.UnsubscribeBadCode(format, cmds.Unsubscribe[0]);
@@ -1148,6 +1247,20 @@ public class RoomMonitorService : IEventListener, IDisposable
 
         _adminStats.RecordBroadcast("qq", 0, 0, "", senderName, "退订 " + roomCode);
         return QqMessages.Unsubscribed(format, roomCode, removed);
+    }
+
+    [EventListener]
+    public void OnGameDestroyed(IGameDestroyedEvent e)
+    {
+        var code = e.Game.Code.ToString();
+        lock (_subsLock)
+        {
+            if (_subs.Remove(code))
+            {
+                SaveSubs();
+                _logger.LogInformation("[RoomMonitor] Cleared subscriptions for destroyed room {Code}.", code);
+            }
+        }
     }
 
     /// <remarks>
@@ -1178,7 +1291,11 @@ public class RoomMonitorService : IEventListener, IDisposable
         var ok = 0;
         foreach (var group in targets.GroupBy(t => t.Session))
         {
-            var names = group.Select(t => string.IsNullOrWhiteSpace(t.SenderName) ? t.SenderId : t.SenderName).Distinct();
+            var names = group
+                .Select(t => !string.IsNullOrWhiteSpace(t.SenderName) ? t.SenderName
+                    : !string.IsNullOrWhiteSpace(t.SenderId) ? t.SenderId
+                    : "订阅者")
+                .Distinct();
             var message = QqMessages.GameEnded(settings.MessageFormat, code, names);
             var (sent, _) = await SendToSessionAsync(settings, group.Key, message);
             if (sent)

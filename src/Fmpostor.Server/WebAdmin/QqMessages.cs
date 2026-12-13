@@ -230,6 +230,19 @@ public static class QqMessages
         return f.Blocks("⚠️ 房间号格式不对", "房间号是 4–10 位英文字母，例如：" + f.B(subscribeCommand + " ABCDEF"));
     }
 
+    public static string SubscribeRoomNotFound(string format, string roomCode, string statusCommand)
+    {
+        var f = new Fmt(format);
+        return f.Blocks(
+            "⚠️ 房间 " + f.B(roomCode) + " 不存在或已关闭",
+            "请检查房间号是否正确，或发送 " + f.B(statusCommand) + " 查看当前在线房间。");
+    }
+
+    public static string SubscribeNoSession(string format)
+    {
+        return "⚠️ 没拿到本群的会话 ID，无法订阅，请确认 AstrBot 插件是最新版本。";
+    }
+
     public static string UnsubscribeBadCode(string format, string unsubscribeCommand)
     {
         var f = new Fmt(format);

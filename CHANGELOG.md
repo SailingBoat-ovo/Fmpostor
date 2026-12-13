@@ -6,6 +6,17 @@
 
 ## 中文
 
+### Max-821.1-20261213
+
+上一版本：Max-821.0-20261206。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
+
+#### 🤖 修复 QQ 群订阅房间检查与自动清理
+
+- 修复在 QQ 群发送 `#订阅`（或自定义订阅命令）输入不存在或已关闭的房间号时仍回复「已订阅房间」的问题：现在会在 `_gameManager.Games` 中校验对应房间存在且状态不为 `Destroyed`，不存在时回复「房间不存在或已关闭」并提示发送 `#在线状态` 查看在线房间，不会写入订阅记录。
+- 房间销毁（`OnGameDestroyed`）时立即清理该房间的订阅记录，服务端启动时也会自动清理 `webadmin_subscriptions.json` 中已不存在的残留订阅，防止自定义房间码池复用房间号时误发结束提醒。
+- 订阅字典统一使用忽略大小写比较器（读取持久化 JSON 时兼容大小写并归一化），补充空会话 ID 校验与订阅者名称兜底。
+- 配套 AstrBot 插件 `astrbot_plugin_fmpostor` 同步升级至 `v1.0.1`，英文命令及自定义别名匹配与服务端一致忽略大小写。
+
 ### Max-821.0-20261206
 
 上一版本：Max-820.0-20261206。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
@@ -389,6 +400,17 @@ CPU 型号和核心数、内存总量、系统版本、运行时长；实时 CPU
 ---
 
 ## English
+
+### Max-821.1-20261213
+
+Previous version: Max-821.0-20261206. Upgrade in one click from the panel's auto-update page. Upgrading never touches config.json or webadmin_*.json.
+
+#### 🤖 Fixed QQ group room subscription validation and cleanup
+
+- Fixed `#订阅` (and custom subscribe aliases) replying "subscribed" when given a non-existent or destroyed room code: `RoomMonitorService` now checks `_gameManager.Games` for an active room before saving, and replies that the room does not exist or has closed (hinting the status command) without persisting anything.
+- Added `OnGameDestroyed` cleanup and startup pruning of `webadmin_subscriptions.json` so stale subscriptions never trigger false notifications if a room code is later reused.
+- Normalized subscription storage keys case-insensitively (with case-insensitive JSON deserialization), added empty-session rejection, and added a fallback display name when both sender name and ID are blank.
+- Companion AstrBot plugin `astrbot_plugin_fmpostor` updated to `v1.0.1` so command forwarding matches case-insensitively like the server.
 
 ### Max-821.0-20261206
 
