@@ -44,7 +44,7 @@ public class WebAdminController : ControllerBase
     private readonly UpdateService _update;
     private readonly ILogger<WebAdminController> _logger;
 
-    internal static readonly string PluginVersion = "Max-821.1-20261213";
+    internal static readonly string PluginVersion = "Max-821.2-20261226";
 
     public WebAdminController(
         GameTrackerService tracker,

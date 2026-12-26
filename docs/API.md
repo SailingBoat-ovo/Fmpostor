@@ -42,7 +42,7 @@
 ```json
 {
   "online": true,
-  "version": "Max-821.1-20261213",
+  "version": "Max-821.2-20261226",
   "now": 1796521379,
   "startedAt": 1796440000,
   "uptimeSeconds": 81379,
@@ -91,7 +91,7 @@
 
 #### `GET /webadmin/api/ping` · `GET /webadmin/api/version`
 
-`{"success":true,"message":"pong","time":"..."}` 与 `{"version":"Max-821.1-20261213"}`。
+`{"success":true,"message":"pong","time":"..."}` 与 `{"version":"Max-821.2-20261226"}`。
 
 ### 3. 游戏客户端接口
 
@@ -372,7 +372,7 @@ Plain text saying the server is running, with its version.
 
 #### `GET /webadmin/api/ping` · `GET /webadmin/api/version`
 
-`{"success":true,"message":"pong","time":"..."}` and `{"version":"Max-821.1-20261213"}`.
+`{"success":true,"message":"pong","time":"..."}` and `{"version":"Max-821.2-20261226"}`.
 
 ### 3. Game client endpoints
 

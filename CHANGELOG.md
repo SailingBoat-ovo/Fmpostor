@@ -6,6 +6,16 @@
 
 ## 中文
 
+### Max-821.2-20261226
+
+上一版本：Max-821.1-20261213。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
+
+#### 🔌 NOS 断线重连：服务端权威确认帧（`kind=17`）
+
+- 服务端在收到房主的 `kind=9`（`RoomCapability`）能力声明时，记录进程哈希与载体并向房间内客户端广播 `kind=17` 确认帧 `[17, protocolVersion, serverFlags, gracePeriodSeconds]`（状态或人数变化立即下发，常规每 8 秒刷新一次），告知客户端当前为 Fmpostor 服务端以及断线重连开关、房主重连开关与实际保槽秒数。
+- 房主离场清空房间能力声明时，同步广播 `flags=0` 清除客户端缓存。
+- 配合 **NebulaResume v3.1**，确保客户端断线重连提示**仅在 Fmpostor 服务端对局中发生真实网络掉线时**追加在原生报错下方；非 Fmpostor 服务端、房主/服务器踢出、封禁、房间解散、大厅/结算退出和手动退出均不再误弹，同时修复多条提示叠加遮挡按钮的问题。
+
 ### Max-821.1-20261213
 
 上一版本：Max-821.0-20261206。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
@@ -400,6 +410,16 @@ CPU 型号和核心数、内存总量、系统版本、运行时长；实时 CPU
 ---
 
 ## English
+
+### Max-821.2-20261226
+
+Previous version: Max-821.1-20261213. Upgrade in one click from the panel's auto-update page. Upgrading never touches config.json or webadmin_*.json.
+
+#### 🔌 NOS disconnect-reconnect: authoritative server confirmation (`kind=17`)
+
+- When the server receives the host's `kind=9` (`RoomCapability`) declaration, it records the wire info and broadcasts a `kind=17` confirmation frame `[17, protocolVersion, serverFlags, gracePeriodSeconds]` to all players in the room (immediately on flag/grace/player-count changes, refreshed every 8 seconds), reporting whether reconnect and host-reconnect are active plus the grace period.
+- When the host leaves and room capability is cleared (`ForgetRoomCapability`), the server broadcasts `flags=0` so clients immediately clear stale confirmation state.
+- Pairs with **NebulaResume v3.1** so reconnect prompts appear **only on genuine network drops during an active round on a Fmpostor server**, never on other servers, host/server kicks, bans, disbands, lobby/end-game exits, or manual exits, while fixing stacked popup messages.
 
 ### Max-821.1-20261213
 

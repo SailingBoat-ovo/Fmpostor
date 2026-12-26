@@ -1228,6 +1228,12 @@ namespace Fmpostor.Server.Net.State
         /// <summary>Spectator limit chosen by the host. 0 = none.</summary>
         private int _spectatorLimit;
 
+        /// <summary>Throttle state for broadcasting <see cref="NebulaResumeRpc.KindServerAck" />.</summary>
+        private int _lastServerAckSignature = -1;
+        private int _lastServerAckPlayerCount = -1;
+        private DateTimeOffset _lastServerAckAt;
+        private static readonly TimeSpan ServerAckRefreshInterval = TimeSpan.FromSeconds(8);
+
         /// <summary>
         ///     房主装了插件、但在设置里关掉了「帆船服断线重连」: 声明过能力, 却没有重连位。
         ///     这时掉线不保槽, 按普通离开处理。没装插件(从未声明)的房间不受影响。
@@ -1289,6 +1295,88 @@ namespace Fmpostor.Server.Net.State
         }
 
         /// <summary>
+        ///     Broadcasts <see cref="NebulaResumeRpc.KindServerAck" /> to all clients in the room
+        ///     so NebulaResume knows with certainty this is a Fmpostor server and whether reconnect /
+        ///     host-reconnect are active. Throttled unless flags, grace period, or player count changed.
+        /// </summary>
+        internal async ValueTask MaybeBroadcastServerAckAsync(int senderClientId, int fallbackProcessHash)
+        {
+            if (Host == null || Host.Client.Id != senderClientId)
+            {
+                return;
+            }
+
+            var flags = NebulaResumeRpc.ComputeServerAckFlags(
+                Reconnect.Enabled,
+                RoomUsesResume,
+                HostDisabledReconnect,
+                _reconnectConfig.HostReconnect || _reconnectConfig.DevAllowHostReserve);
+            var graceSeconds = Math.Max(0, _reconnectConfig.GracePeriodSeconds);
+            var signature = (flags << 16) ^ graceSeconds;
+            var playerCount = _players.Count;
+            var now = DateTimeOffset.UtcNow;
+
+            if (signature == _lastServerAckSignature
+                && playerCount == _lastServerAckPlayerCount
+                && (now - _lastServerAckAt) < ServerAckRefreshInterval)
+            {
+                return;
+            }
+
+            _lastServerAckSignature = signature;
+            _lastServerAckPlayerCount = playerCount;
+            _lastServerAckAt = now;
+
+            await BroadcastServerAckAsync(flags, graceSeconds, fallbackProcessHash);
+        }
+
+        private async ValueTask BroadcastServerAckAsync(int flags, int graceSeconds, int fallbackProcessHash)
+        {
+            foreach (var kv in _players)
+            {
+                try
+                {
+                    var carrier = kv.Value.Character ?? Host?.Character;
+                    if (carrier == null)
+                    {
+                        continue;
+                    }
+
+                    int processHash;
+                    if (Reconnect.TryGetWireInfoForClient(kv.Key, out var wire)
+                        || Reconnect.TryGetWireInfo(null, out wire))
+                    {
+                        processHash = wire.ProcessHash;
+                    }
+                    else
+                    {
+                        processHash = fallbackProcessHash;
+                    }
+
+                    if (processHash == 0)
+                    {
+                        continue;
+                    }
+
+                    using (var writer = StartRpc(carrier.NetId, (RpcCalls)NebulaResumeRpc.RpcId, kv.Key))
+                    {
+                        writer.Write(processHash);
+                        writer.Write(4);
+                        writer.Write(NebulaResumeRpc.KindServerAck);
+                        writer.Write(NebulaResumeRpc.ProtocolVersion);
+                        writer.Write(flags);
+                        writer.Write(graceSeconds);
+                        await FinishRpcAsync(writer, kv.Key);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Reconnect: failed to send server ack (kind=17) to clientId {ClientId}.", kv.Key);
+                }
+            }
+        }
+
+        /// <summary>
         ///     Clears the capability declaration. Called when the host leaves: the new host
         ///     has to declare again, otherwise the room would keep running on the old host's
         ///     promise and could admit players into a room that no longer supports it.
@@ -1303,6 +1391,14 @@ namespace Fmpostor.Server.Net.State
             _roomCapability = 0;
             _roomProtocolVersion = 0;
             _spectatorLimit = 0;
+            _lastServerAckSignature = -1;
+            _lastServerAckPlayerCount = -1;
+            _lastServerAckAt = default;
+
+            if (Reconnect.TryGetWireInfo(null, out var wire))
+            {
+                _ = BroadcastServerAckAsync(0, Math.Max(0, _reconnectConfig.GracePeriodSeconds), wire.ProcessHash);
+            }
 
             _logger.LogInformation("RoomCapability: 房主能力声明已清空 ({Reason})。", reason);
         }

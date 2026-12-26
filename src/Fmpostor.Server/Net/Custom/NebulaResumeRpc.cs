@@ -78,6 +78,32 @@ namespace Fmpostor.Server.Net.Custom
         internal const int KindRejoinNotice = 16;
 
         /// <summary>
+        ///     Server -> all: authoritative reconnect-support confirmation,
+        ///     <c>[17, protocolVersion, serverFlags, gracePeriodSeconds]</c>.
+        ///     Clients only show reconnect hints when this server has explicitly confirmed
+        ///     reconnect support for the current room, preventing false prompts on non-Fmpostor servers.
+        /// </summary>
+        internal const int KindServerAck = 17;
+
+        /// <summary>Server ack flag: reconnect is enabled on this server and for this room.</summary>
+        internal const int ServerAckFlagReconnect = 1 << 0;
+
+        /// <summary>Server ack flag: host reconnect is enabled on this server.</summary>
+        internal const int ServerAckFlagHostReconnect = 1 << 1;
+
+        /// <summary>Computes the <see cref="KindServerAck" /> capability bitmask.</summary>
+        internal static int ComputeServerAckFlags(
+            bool serverReconnectEnabled,
+            bool roomUsesResume,
+            bool hostDisabledReconnect,
+            bool hostReconnectEnabled)
+        {
+            var reconnectOn = serverReconnectEnabled && roomUsesResume && !hostDisabledReconnect;
+            var hostOn = reconnectOn && hostReconnectEnabled;
+            return (reconnectOn ? ServerAckFlagReconnect : 0) | (hostOn ? ServerAckFlagHostReconnect : 0);
+        }
+
+        /// <summary>
         ///     Frame kind for the spawn directive (S→host). Asks the host to create the
         ///     character for a resumed connection and carries the preserved player id,
         ///     which only the server knows. Payload:
@@ -254,6 +280,9 @@ namespace Fmpostor.Server.Net.Custom
                     return;
                 }
 
+                // 顺手记下进程哈希和载体: 这样在大厅阶段(尚未收到 kind=1)服务端也能回发 kind=17 确认。
+                game.RememberModWireInfo(processHash, innerNetObject.NetId, sender.Client.Id);
+
                 // 身份同样取自连接: 只有房主的声明才算数(由 Game 侧校验)。
                 game.RememberRoomCapability(
                     sender.Client.Id,
@@ -261,6 +290,8 @@ namespace Fmpostor.Server.Net.Custom
                     frame[1],
                     frame[2],
                     frame[3]);
+
+                _ = game.MaybeBroadcastServerAckAsync(sender.Client.Id, processHash);
                 return;
             }
 
