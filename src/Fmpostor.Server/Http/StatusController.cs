@@ -7,8 +7,8 @@ namespace Fmpostor.Server.Http;
 
 /// <summary>
 ///     Public, read-only server status for status pages and bots. No login. Player names never appear
-///     except the host of a public room; private rooms are listed without code or host.
-///     Any website may read it (Access-Control-Allow-Origin: *).
+///     except the host of a room with broadcast enabled (#m on); rooms with #m off are listed without
+///     code, host or remark. Any website may read it (Access-Control-Allow-Origin: *).
 /// </summary>
 [ApiController]
 public sealed class StatusController : ControllerBase
@@ -65,6 +65,7 @@ public sealed class StatusController : ControllerBase
             },
             rooms = rooms.Select(r => new
             {
+                id = r.Id,
                 code = r.Code,
                 host = r.Host,
                 players = r.Players,
@@ -76,6 +77,7 @@ public sealed class StatusController : ControllerBase
                 hidden = r.Hidden,
                 @public = r.Public,
                 broadcast = r.Broadcast,
+                lastEndedAt = r.LastEndedAt,
             }),
             system = _stats.SystemInfo(),
             history = history

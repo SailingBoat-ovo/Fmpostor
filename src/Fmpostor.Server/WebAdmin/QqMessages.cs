@@ -14,21 +14,19 @@ public sealed class QqCommandSet
 {
     public List<string> Status { get; init; } = new();
     public List<string> Help { get; init; } = new();
-    public List<string> Subscribe { get; init; } = new();
-    public List<string> Unsubscribe { get; init; } = new();
     public List<string> SessionId { get; init; } = new();
 
     /// <summary>整条消息完全相同才触发的命令。</summary>
     public IEnumerable<string> ExactCommands => Status.Concat(Help).Concat(SessionId);
 
-    /// <summary>后面跟参数(房间号)的前缀命令。</summary>
-    public IEnumerable<string> PrefixCommands => Subscribe.Concat(Unsubscribe);
+    /// <summary>前缀命令(当前无, 保留空枚举供旧桥接接口兼容)。</summary>
+    public IEnumerable<string> PrefixCommands => Enumerable.Empty<string>();
 
     public IEnumerable<string> All => ExactCommands.Concat(PrefixCommands);
 }
 
 /// <summary>
-///     发到 QQ 的所有文字(群命令回复、房间报告、订阅提醒、测试消息)的排版。
+///     发到 QQ 的所有文字(群命令回复、房间报告、测试消息)的排版。
 /// </summary>
 /// <remarks>
 ///     AstrBot 给 QQ 官方机器人发消息时默认走 QQ 原生 Markdown: 行首的 "#" 会变成大标题,
@@ -44,8 +42,6 @@ public static class QqMessages
 
     public static readonly List<string> DefaultStatusCommands = new() { "#在线状态" };
     public static readonly List<string> DefaultHelpCommands = new() { "#帮助", "#help" };
-    public static readonly List<string> DefaultSubscribeCommands = new() { "#订阅" };
-    public static readonly List<string> DefaultUnsubscribeCommands = new() { "#退订" };
     public static readonly List<string> DefaultSessionIdCommands = new() { "#会话ID", "#sid" };
 
     public const int MaxCommandLength = 20;
@@ -77,15 +73,14 @@ public static class QqMessages
     }
 
     /// <summary>
-    ///     检查命令有没有冲突: 同一条命令出现在两组里, 或者一条整句命令以前缀命令开头(会被当成订阅/退订)。
+    ///     检查命令有没有冲突: 同一条命令出现在两组里。
     ///     没问题返回 null。
     /// </summary>
     public static string? Validate(QqCommandSet set)
     {
         var groups = new (string Name, List<string> List)[]
         {
-            ("状态命令", set.Status), ("帮助命令", set.Help), ("订阅命令", set.Subscribe),
-            ("退订命令", set.Unsubscribe), ("会话ID命令", set.SessionId),
+            ("状态命令", set.Status), ("帮助命令", set.Help), ("会话ID命令", set.SessionId),
         };
 
         var owner = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -99,28 +94,6 @@ public static class QqMessages
                 }
 
                 owner[c] = name;
-            }
-        }
-
-        foreach (var exact in set.ExactCommands)
-        {
-            foreach (var prefix in set.PrefixCommands)
-            {
-                if (exact.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-                {
-                    return "命令「" + exact + "」以订阅 / 退订命令「" + prefix + "」开头，会被当成订阅 / 退订。请换一个。";
-                }
-            }
-        }
-
-        foreach (var a in set.Subscribe)
-        {
-            foreach (var b in set.Unsubscribe)
-            {
-                if (a.StartsWith(b, StringComparison.OrdinalIgnoreCase) || b.StartsWith(a, StringComparison.OrdinalIgnoreCase))
-                {
-                    return "订阅命令「" + a + "」和退订命令「" + b + "」一个是另一个的开头，分不清，请换一个。";
-                }
             }
         }
 
@@ -197,8 +170,6 @@ public static class QqMessages
         var items = new List<string>
         {
             f.Item(Cmd(f, c.Status) + "　查看在线房间"),
-            f.Item(Cmd(f, c.Subscribe.Take(1), "房间号") + "　订阅房间，游戏结束时在本群提醒你"),
-            f.Item(Cmd(f, c.Unsubscribe.Take(1), "房间号") + "　取消订阅"),
             f.Item(Cmd(f, c.SessionId) + "　查看本群会话 ID（服主配置推送用）"),
             f.Item(Cmd(f, c.Help) + "　显示本帮助"),
         };
@@ -222,53 +193,6 @@ public static class QqMessages
             f.Title("🆔 本群会话 ID"),
             session.Trim(),
             f.Note("复制上面这一行，粘贴到 Fmpostor 面板「推送会话」里（一行一个）；也可以在面板「推送会话」下方直接点「添加」。"));
-    }
-
-    public static string SubscribeBadCode(string format, string subscribeCommand)
-    {
-        var f = new Fmt(format);
-        return f.Blocks("⚠️ 房间号格式不对", "房间号是 4–10 位英文字母，例如：" + f.B(subscribeCommand + " ABCDEF"));
-    }
-
-    public static string SubscribeRoomNotFound(string format, string roomCode, string statusCommand)
-    {
-        var f = new Fmt(format);
-        return f.Blocks(
-            "⚠️ 房间 " + f.B(roomCode) + " 不存在或已关闭",
-            "请检查房间号是否正确，或发送 " + f.B(statusCommand) + " 查看当前在线房间。");
-    }
-
-    public static string SubscribeNoSession(string format)
-    {
-        return "⚠️ 没拿到本群的会话 ID，无法订阅，请确认 AstrBot 插件是最新版本。";
-    }
-
-    public static string UnsubscribeBadCode(string format, string unsubscribeCommand)
-    {
-        var f = new Fmt(format);
-        return f.Blocks("⚠️ 房间号格式不对", "房间号是 4–10 位英文字母，例如：" + f.B(unsubscribeCommand + " ABCDEF"));
-    }
-
-    public static string Subscribed(string format, string roomCode, bool already, string unsubscribeCommand)
-    {
-        var f = new Fmt(format);
-        return f.Blocks(
-            (already ? "ℹ️ 你已经订阅了房间 " : "✅ 已订阅房间 ") + f.B(roomCode),
-            "这局游戏结束时会在本群提醒你。不想收到了，发送 " + f.B(unsubscribeCommand + " " + roomCode) + " 即可。");
-    }
-
-    public static string Unsubscribed(string format, string roomCode, bool removed)
-    {
-        var f = new Fmt(format);
-        return removed ? "✅ 已退订房间 " + f.B(roomCode) + "。" : "ℹ️ 你没有订阅房间 " + f.B(roomCode) + "。";
-    }
-
-    public static string GameEnded(string format, string roomCode, IEnumerable<string> subscriberNames)
-    {
-        var f = new Fmt(format);
-        return f.Blocks(
-            "🔔 房间 " + f.B(roomCode) + " 本局游戏已结束",
-            "订阅者：" + string.Join("、", subscriberNames.Select(f.T)));
     }
 
     public static string TestMessage(string format, string serverName)

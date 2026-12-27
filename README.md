@@ -12,7 +12,7 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-821.2** · 支持 Among Us **19.1** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-821.3** · 支持 Among Us **19.1** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
@@ -23,7 +23,7 @@
 - 📼 **对局复盘** — 身份分配 / 击杀链 / 投票时间线全存档
 - ⏰ **定时任务 + AI** — 定时发消息、清数据，还能定时让 AI 干活
 - 🛡️ **全链路审计** — 举报 / 进出服 / 聊天 / IP 足迹留痕，一键封禁
-- 📣 **QQ 群联动**（AstrBot，可直接接入 QQ 官方机器人）— `#在线状态` 查房间、`#m` / `/cdj send` 推送房间报告、`#订阅` 游戏结束提醒；群命令全部可自定义，消息按 QQ Markdown 排版；配套插件 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
+- 📣 **QQ 群联动**（AstrBot，可直接接入 QQ 官方机器人）— `#在线状态` 查房间、`#m` / `/cdj send` 推送房间报告、`#会话ID` 获取群会话 ID；群命令全部可自定义，消息按 QQ Markdown 排版；配套插件 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
 - 🧩 **常用插件全部内置** — 欢迎语（含一言）、解散房间、房主转让、称号、自动开局、房间监控，无需另装
 - 📱 **手机竖屏面板** — 抽屉菜单 + 底部导航，表格自动变卡片
 - 📶 **真实延迟** — 面板延迟精确到个位毫秒（不再被钳在 50ms 以上）
@@ -65,7 +65,7 @@
 | `#nexthost` | 房主转让 |
 | `#auto on/off` · `#auto starttime <秒>` · `#auto coldtime <秒>` | 人满自动开局 |
 | `#title help` · `#title set 1/2/3 …` | 称号系统 |
-| `#m on/off` · `#m [备注]` | 房间 QQ 群广播开关 / 立即推送 |
+| `#m on/off` · `#m [备注]` | 房间广播开关（控制 QQ 群与网页状态页房号显示）/ 立即推送 |
 | `#players` | 查看本房间玩家列表（好友代码、延迟） |
 | `#maxplayers <人数>` | 房主在大厅修改最大人数（5~127） |
 | `#report` | 交互式举报（也可直接用游戏聊天框旁的举报按钮） |
@@ -152,7 +152,12 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 ### 📝 更新日志
 
-**Max-821.2-20261226**（最新）
+**Max-821.3-20261227**（最新）
+
+- 📊 `/api/status` 房号显示改由 `#m on` / `#m off`（`broadcast`）单独控制，不再受房间公开/私密影响；`rooms[]` 新增稳定不透明的房间唯一 `id` 与 Unix 秒级 `lastEndedAt`（对接网页端房间结束订阅提醒）
+- 🤖 移除 QQ 群机器人 `#订阅` / `#退订` 功能（房间结束订阅迁移至网页端），保留 `#在线状态`、`#会话ID`、`#帮助` 与 `#m` / `/cdj send` 推送；配套 `astrbot_plugin_fmpostor` 同步更新至 `v1.0.2`
+
+**Max-821.2-20261226**
 
 - 🔌 NOS 断线重连新增服务端权威确认帧 `kind=17`（配合 NebulaResume v3.1）：收到房主能力声明后向房间广播服务端断线重连开关、房主重连开关与保槽时长，彻底杜绝其他服务端、踢出与手动退出误弹重连提示
 
@@ -247,7 +252,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-821.2** · supports Among Us **19.1** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-821.3** · supports Among Us **19.1** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
@@ -258,7 +263,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 - 📼 **Match replays**: role assignment, kill chains and vote timelines are all archived
 - ⏰ **Scheduled tasks + AI**: send messages, clean data, or have the AI run jobs on a schedule
 - 🛡️ **Full audit trail**: reports, joins/leaves, chat and IP footprints are logged; ban in one click
-- 📣 **QQ group integration** (through AstrBot, which connects to the official QQ bot directly): `#在线状态` room list, `#m` / `/cdj send` room reports, `#订阅` game-end reminders; every group command is customisable and messages are laid out in QQ Markdown; companion plugin 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
+- 📣 **QQ group integration** (through AstrBot, which connects to the official QQ bot directly): `#在线状态` room list, `#m` / `/cdj send` room reports, `#会话ID` session lookup; every group command is customisable and messages are laid out in QQ Markdown; companion plugin 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
 - 🧩 **Common plugins built in**: welcome messages (with Hitokoto quotes), close room, host transfer, titles, auto start and room monitor, with no extra installs
 - 📱 **Phone-friendly panel**: slide-out menu and bottom navigation; tables turn into cards
 - 📶 **Real latency**: the panel shows latency down to single-digit milliseconds (no longer clamped at 50 ms)
@@ -300,7 +305,7 @@ To turn it on, add this to `config.json`. Leaving the section out turns the feat
 | `#nexthost` | Host transfer |
 | `#auto on/off` · `#auto starttime <s>` · `#auto coldtime <s>` | Auto start when the room is full |
 | `#title help` · `#title set 1/2/3 …` | Title system |
-| `#m on/off` · `#m [note]` | Toggle this room's QQ broadcast / push a report now |
+| `#m on/off` · `#m [note]` | Toggle this room's broadcast (QQ groups & web status room code) / push a report now |
 | `#players` | List the players in this room (friend codes, latency) |
 | `#maxplayers <n>` | Host changes the room size in the lobby (5–127) |
 | `#report` | Interactive player report (the game's own report button works too) |
@@ -370,7 +375,12 @@ Every HTTP endpoint (status, panel, AstrBot bridge) is documented in 👉 **[doc
 
 ### 📝 Changelog
 
-**Max-821.2-20261226** (latest)
+**Max-821.3-20261227** (latest)
+
+- 📊 `/api/status` room code visibility now follows `#m on` / `#m off` (`broadcast`) only regardless of room public/private status; `rooms[]` adds an opaque stable room `id` and Unix-second `lastEndedAt` to power web-based round-end reminders
+- 🤖 Removed QQ bot `#订阅` / `#退订` room subscriptions (moved to the web status page), keeping `#在线状态`, `#会话ID`, `#帮助` and `#m` / `/cdj send`; companion `astrbot_plugin_fmpostor` updated to `v1.0.2`
+
+**Max-821.2-20261226**
 
 - 🔌 Added authoritative `kind=17` server confirmation frame for NOS disconnect-reconnect (pairs with NebulaResume v3.1): broadcasts whether reconnect and host-reconnect are enabled plus the grace period, eliminating false prompts on other servers, kicks, and manual exits
 

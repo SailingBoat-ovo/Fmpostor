@@ -58,10 +58,6 @@ public class RoomMonitorSettings
     // 其余群命令同样可自定义（每组可配置多个，空 = 内置默认）
     public List<string> HelpCommands { get; set; } = new();
 
-    public List<string> SubscribeCommands { get; set; } = new();
-
-    public List<string> UnsubscribeCommands { get; set; } = new();
-
     public List<string> SessionIdCommands { get; set; } = new();
 
     /// <summary>
@@ -75,27 +71,16 @@ public class RoomMonitorStore
     public RoomMonitorSettings Settings { get; set; } = new();
 }
 
-/// <summary>One "#订阅" entry: where the user subscribed and who they are.</summary>
-public class RoomSubscription
-{
-    /// <summary>订阅时所在的会话(UMO), 游戏结束的提醒发回这里。</summary>
-    public string Session { get; set; } = "";
-
-    public string SenderId { get; set; } = "";
-
-    public string SenderName { get; set; } = "";
-}
-
 /// <summary>
 ///     Room monitor / QQ broadcast through AstrBot.
 /// </summary>
 /// <remarks>
-///     发送: 房间报告(/m)、定时公告、订阅提醒都通过 AstrBot 的 OpenAPI
+///     发送: 房间报告(/m)和定时公告都通过 AstrBot 的 OpenAPI
 ///     (POST /api/v1/im/messages, X-API-Key) 发到指定会话。AstrBot 可以接 QQ 官方机器人,
 ///     也可以接其它平台, 服务端不关心是哪个平台。
 ///
 ///     接收: AstrBot 的 OpenAPI 不会把群消息转给外部程序, 所以群命令
-///     (#在线状态 / #订阅 / #退订 / #帮助) 由配套的 AstrBot 插件转发到本服务端的桥接接口,
+///     (#在线状态 / #会话ID / #帮助) 由配套的 AstrBot 插件转发到本服务端的桥接接口,
 ///     本服务只负责生成回复文本, 由插件在原会话里回复(被动回复, 不受主动消息额度限制)。
 ///
 ///     游戏内: 房主 /m 推送房间报告、/m &lt;内容&gt; 附一次性备注、/m on|off 开关本房间广播。
@@ -114,13 +99,10 @@ public class RoomMonitorService : IEventListener, IDisposable
     private readonly IHttpClientFactory _httpClientFactory;
     private readonly AdminStatsService _adminStats;
     private readonly string _filePath;
-    private readonly string _subsFile;
 
     /// <summary>本服务端面板的路径前缀(如 /webadmin)和 HTTP 端口, 用来认出"AstrBot 地址填成了本服务端"。</summary>
     private readonly string _panelPrefix;
     private readonly int _httpPort;
-    private readonly object _subsLock = new();
-    private Dictionary<string, List<RoomSubscription>> _subs = new(StringComparer.OrdinalIgnoreCase);
     private readonly object _lock = new();
     private RoomMonitorStore _store;
     private long _fileVersion = -1;
@@ -150,18 +132,12 @@ public class RoomMonitorService : IEventListener, IDisposable
         _httpClientFactory = httpClientFactory;
         _adminStats = adminStats;
         _filePath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, config.Value.RoomMonitorFile);
-
-        // 订阅改为按会话(UMO)记录, 与以前按 QQ 号记录的文件格式不同, 所以用新文件名。
-        var subsDir = Path.GetDirectoryName(_filePath) ?? AppDomain.CurrentDomain.BaseDirectory;
-        _subsFile = Path.Combine(subsDir, "webadmin_subscriptions.json");
         _store = new RoomMonitorStore();
         Load();
-        LoadSubs();
     }
 
     public void Start()
     {
-        PruneStaleSubscriptions();
         _eventRegistration ??= _eventManager.RegisterListener(this);
         _logger.LogInformation("[RoomMonitor] Started (enabled={Enabled}, sessions={Count}).",
             _store.Settings.Enabled, _store.Settings.TargetSessions.Count);
@@ -271,8 +247,6 @@ public class RoomMonitorService : IEventListener, IDisposable
                 EmptyRoomsText = _store.Settings.EmptyRoomsText ?? "",
                 StatusTriggers = _store.Settings.StatusTriggers?.ToList() ?? new List<string>(),
                 HelpCommands = _store.Settings.HelpCommands?.ToList() ?? new List<string>(),
-                SubscribeCommands = _store.Settings.SubscribeCommands?.ToList() ?? new List<string>(),
-                UnsubscribeCommands = _store.Settings.UnsubscribeCommands?.ToList() ?? new List<string>(),
                 SessionIdCommands = _store.Settings.SessionIdCommands?.ToList() ?? new List<string>(),
                 MessageFormat = QqMessages.NormalizeFormat(_store.Settings.MessageFormat),
             };
@@ -332,21 +306,17 @@ public class RoomMonitorService : IEventListener, IDisposable
     {
         Status = QqMessages.Effective(s.StatusTriggers, QqMessages.DefaultStatusCommands),
         Help = QqMessages.Effective(s.HelpCommands, QqMessages.DefaultHelpCommands),
-        Subscribe = QqMessages.Effective(s.SubscribeCommands, QqMessages.DefaultSubscribeCommands),
-        Unsubscribe = QqMessages.Effective(s.UnsubscribeCommands, QqMessages.DefaultUnsubscribeCommands),
         SessionId = QqMessages.Effective(s.SessionIdCommands, QqMessages.DefaultSessionIdCommands),
     };
 
     /// <summary>保存前检查提交的命令(未提交的组按当前设置算); 有冲突返回说明。</summary>
-    public string? ValidateCommands(List<string>? status, List<string>? help, List<string>? subscribe, List<string>? unsubscribe, List<string>? sessionId)
+    public string? ValidateCommands(List<string>? status, List<string>? help, List<string>? sessionId)
     {
         var cur = GetSettings();
         var set = new QqCommandSet
         {
             Status = QqMessages.Effective(status ?? cur.StatusTriggers, QqMessages.DefaultStatusCommands),
             Help = QqMessages.Effective(help ?? cur.HelpCommands, QqMessages.DefaultHelpCommands),
-            Subscribe = QqMessages.Effective(subscribe ?? cur.SubscribeCommands, QqMessages.DefaultSubscribeCommands),
-            Unsubscribe = QqMessages.Effective(unsubscribe ?? cur.UnsubscribeCommands, QqMessages.DefaultUnsubscribeCommands),
             SessionId = QqMessages.Effective(sessionId ?? cur.SessionIdCommands, QqMessages.DefaultSessionIdCommands),
         };
         return QqMessages.Validate(set);
@@ -383,8 +353,7 @@ public class RoomMonitorService : IEventListener, IDisposable
 
     public void UpdateSettings(bool? enabled, string? astrBotUrl, string? astrBotApiKey, List<string>? targetSessions, string? serverName,
         string? roomReportTemplate = null, string? statusReplyTemplate = null, List<string>? statusTriggers = null,
-        List<string>? helpCommands = null, List<string>? subscribeCommands = null, List<string>? unsubscribeCommands = null,
-        List<string>? sessionIdCommands = null, string? messageFormat = null)
+        List<string>? helpCommands = null, List<string>? sessionIdCommands = null, string? messageFormat = null)
     {
         lock (_lock)
         {
@@ -434,16 +403,6 @@ public class RoomMonitorService : IEventListener, IDisposable
             if (helpCommands != null)
             {
                 _store.Settings.HelpCommands = QqMessages.ForStorage(helpCommands, QqMessages.DefaultHelpCommands);
-            }
-
-            if (subscribeCommands != null)
-            {
-                _store.Settings.SubscribeCommands = QqMessages.ForStorage(subscribeCommands, QqMessages.DefaultSubscribeCommands);
-            }
-
-            if (unsubscribeCommands != null)
-            {
-                _store.Settings.UnsubscribeCommands = QqMessages.ForStorage(unsubscribeCommands, QqMessages.DefaultUnsubscribeCommands);
             }
 
             if (sessionIdCommands != null)
@@ -497,7 +456,7 @@ public class RoomMonitorService : IEventListener, IDisposable
         return CommandSet(GetSettings()).All.Distinct(StringComparer.Ordinal).ToList();
     }
 
-    /// <summary>Commands followed by an argument (room code); the plugin forwards any message starting with one.</summary>
+    /// <summary>Prefix commands (currently none; kept empty for AstrBot plugin compatibility).</summary>
     public List<string> BridgePrefixCommands()
     {
         return CommandSet(GetSettings()).PrefixCommands.Distinct(StringComparer.Ordinal).ToList();
@@ -508,8 +467,7 @@ public class RoomMonitorService : IEventListener, IDisposable
     ///     or null when the message is not one of our commands.
     /// </summary>
     /// <remarks>
-    ///     所有命令都可在面板自定义; 匹配不区分英文大小写。整句命令要整条消息相同,
-    ///     订阅 / 退订是前缀命令(后面跟房间号, 可以不加空格)。
+    ///     所有命令都可在面板自定义; 匹配不区分英文大小写, 整条消息完全相同才触发。
     /// </remarks>
     public string? HandleBridgeCommand(string session, string senderId, string senderName, string messageText)
     {
@@ -548,23 +506,6 @@ public class RoomMonitorService : IEventListener, IDisposable
             _logger.LogInformation("[RoomMonitor] Status command {Command} from {Session} ({Sender}).", messageText, session, senderName);
             _adminStats.RecordBroadcast("qq", 0, 0, "", senderName, messageText + " @ " + session);
             return BuildStatusReplyMessage(settings, _gameManager.Games);
-        }
-
-        // 前缀命令按长度从长到短匹配, 避免短前缀抢走长前缀的命令。
-        var prefixes = cmds.Subscribe.Select(p => (Prefix: p, Sub: true))
-            .Concat(cmds.Unsubscribe.Select(p => (Prefix: p, Sub: false)))
-            .OrderByDescending(p => p.Prefix.Length);
-        foreach (var (prefix, sub) in prefixes)
-        {
-            if (!messageText.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            var arg = messageText[prefix.Length..].Trim();
-            return sub
-                ? Subscribe(session, senderId, senderName, arg, format, cmds)
-                : Unsubscribe(session, senderId, senderName, arg, format, cmds);
         }
 
         return null;
@@ -1042,8 +983,8 @@ public class RoomMonitorService : IEventListener, IDisposable
         {
             await e.PlayerControl.SendChatToPlayerAsync(
                 isOn
-                    ? "您已开启广播，您的房间将会被BOT公开到QQ群。如需关闭请输入 #m off"
-                    : "您已关闭广播，您的房间不会被BOT公开到QQ群。如需重新开启请输入 #m on",
+                    ? "您已开启广播，您的房间号将会公开到QQ群和网页状态页。如需关闭请输入 #m off"
+                    : "您已关闭广播，您的房间号不会被公开到QQ群和网页状态页。如需重新开启请输入 #m on",
                 e.PlayerControl);
         }
 
@@ -1054,256 +995,5 @@ public class RoomMonitorService : IEventListener, IDisposable
     public static bool IsBroadcastEnabled(IGame game)
     {
         return game.Items.TryGetValue(BroadcastEnabledKey, out var val) ? val is true : true;
-    }
-
-    // ========== 订阅功能 ==========
-
-    private void LoadSubs()
-    {
-        try
-        {
-            if (File.Exists(_subsFile))
-            {
-                var data = JsonSerializer.Deserialize<Dictionary<string, List<RoomSubscription>>>(File.ReadAllText(_subsFile), JsonOptions);
-                if (data != null)
-                {
-                    var normalized = new Dictionary<string, List<RoomSubscription>>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var (key, list) in data)
-                    {
-                        var code = (key ?? "").Trim().ToUpperInvariant();
-                        if (code.Length == 0 || list == null || list.Count == 0)
-                        {
-                            continue;
-                        }
-
-                        if (!normalized.TryGetValue(code, out var target))
-                        {
-                            target = new List<RoomSubscription>();
-                            normalized[code] = target;
-                        }
-
-                        foreach (var sub in list)
-                        {
-                            if (sub == null)
-                            {
-                                continue;
-                            }
-
-                            var sess = (sub.Session ?? "").Trim();
-                            var sid = (sub.SenderId ?? "").Trim();
-                            if (sess.Length == 0)
-                            {
-                                continue;
-                            }
-
-                            if (!target.Any(s => s.Session == sess && s.SenderId == sid))
-                            {
-                                target.Add(new RoomSubscription
-                                {
-                                    Session = sess,
-                                    SenderId = sid,
-                                    SenderName = (sub.SenderName ?? "").Trim(),
-                                });
-                            }
-                        }
-
-                        if (target.Count == 0)
-                        {
-                            normalized.Remove(code);
-                        }
-                    }
-
-                    lock (_subsLock)
-                    {
-                        _subs = normalized;
-                    }
-                }
-            }
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "[RoomMonitor] Failed to load subscriptions.");
-        }
-    }
-
-    private void SaveSubs()
-    {
-        try
-        {
-            File.WriteAllText(_subsFile, JsonSerializer.Serialize(_subs, JsonOptions));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "[RoomMonitor] Failed to save subscriptions.");
-        }
-    }
-
-    private void PruneStaleSubscriptions()
-    {
-        var activeCodes = _gameManager.Games
-            .Where(g => g.GameState != GameStates.Destroyed)
-            .Select(g => g.Code.ToString())
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
-
-        lock (_subsLock)
-        {
-            var stale = _subs.Keys.Where(k => !activeCodes.Contains(k)).ToList();
-            if (stale.Count == 0)
-            {
-                return;
-            }
-
-            foreach (var code in stale)
-            {
-                _subs.Remove(code);
-            }
-
-            SaveSubs();
-            _logger.LogInformation("[RoomMonitor] Pruned {Count} stale room subscription(s).", stale.Count);
-        }
-    }
-
-    private static bool IsRoomCode(string roomCode) => System.Text.RegularExpressions.Regex.IsMatch(roomCode, "^[A-Z]{4,10}$");
-
-    private string Subscribe(string session, string senderId, string senderName, string roomCode, string format, QqCommandSet cmds)
-    {
-        roomCode = (roomCode ?? "").Trim().ToUpperInvariant();
-        session = (session ?? "").Trim();
-        senderId = (senderId ?? "").Trim();
-        senderName = (senderName ?? "").Trim();
-
-        if (!IsRoomCode(roomCode))
-        {
-            return QqMessages.SubscribeBadCode(format, cmds.Subscribe[0]);
-        }
-
-        if (string.IsNullOrWhiteSpace(session))
-        {
-            return QqMessages.SubscribeNoSession(format);
-        }
-
-        var game = _gameManager.Games.FirstOrDefault(g =>
-            g.GameState != GameStates.Destroyed
-            && string.Equals(g.Code.ToString(), roomCode, StringComparison.OrdinalIgnoreCase));
-        if (game == null)
-        {
-            return QqMessages.SubscribeRoomNotFound(format, roomCode, cmds.Status[0]);
-        }
-
-        roomCode = game.Code.ToString();
-        var already = false;
-
-        lock (_subsLock)
-        {
-            if (!_subs.TryGetValue(roomCode, out var list))
-            {
-                list = new List<RoomSubscription>();
-                _subs[roomCode] = list;
-            }
-
-            if (!list.Any(s => s.Session == session && s.SenderId == senderId))
-            {
-                list.Add(new RoomSubscription { Session = session, SenderId = senderId, SenderName = senderName });
-                SaveSubs();
-            }
-            else
-            {
-                already = true;
-            }
-        }
-
-        _adminStats.RecordBroadcast("qq", 0, 0, "", senderName, "订阅 " + roomCode);
-        _logger.LogInformation("[RoomMonitor] {Sender} subscribed to {Code} from {Session}.", senderName, roomCode, session);
-        return QqMessages.Subscribed(format, roomCode, already, cmds.Unsubscribe[0]);
-    }
-
-    private string Unsubscribe(string session, string senderId, string senderName, string roomCode, string format, QqCommandSet cmds)
-    {
-        roomCode = (roomCode ?? "").Trim().ToUpperInvariant();
-        session = (session ?? "").Trim();
-        senderId = (senderId ?? "").Trim();
-        senderName = (senderName ?? "").Trim();
-
-        if (!IsRoomCode(roomCode))
-        {
-            return QqMessages.UnsubscribeBadCode(format, cmds.Unsubscribe[0]);
-        }
-
-        bool removed;
-        lock (_subsLock)
-        {
-            removed = _subs.TryGetValue(roomCode, out var list)
-                      && list.RemoveAll(s => s.Session == session && s.SenderId == senderId) > 0;
-            if (removed)
-            {
-                if (list!.Count == 0)
-                {
-                    _subs.Remove(roomCode);
-                }
-
-                SaveSubs();
-            }
-        }
-
-        _adminStats.RecordBroadcast("qq", 0, 0, "", senderName, "退订 " + roomCode);
-        return QqMessages.Unsubscribed(format, roomCode, removed);
-    }
-
-    [EventListener]
-    public void OnGameDestroyed(IGameDestroyedEvent e)
-    {
-        var code = e.Game.Code.ToString();
-        lock (_subsLock)
-        {
-            if (_subs.Remove(code))
-            {
-                SaveSubs();
-                _logger.LogInformation("[RoomMonitor] Cleared subscriptions for destroyed room {Code}.", code);
-            }
-        }
-    }
-
-    /// <remarks>
-    ///     游戏结束时, 把提醒发回每个订阅者订阅时所在的会话(同一会话的多人合并成一条)。
-    ///     这是主动消息: QQ 官方机器人需要群主在群设置里打开"机器人主动在群聊内发言"才能收到。
-    /// </remarks>
-    [EventListener]
-    public async ValueTask OnGameEnded(IGameEndedEvent e)
-    {
-        var code = e.Game.Code.ToString();
-        List<RoomSubscription> targets;
-        lock (_subsLock)
-        {
-            if (!_subs.TryGetValue(code, out var list) || list.Count == 0)
-            {
-                return;
-            }
-
-            targets = list.ToList();
-        }
-
-        var settings = GetSettings();
-        if (!settings.Enabled)
-        {
-            return;
-        }
-
-        var ok = 0;
-        foreach (var group in targets.GroupBy(t => t.Session))
-        {
-            var names = group
-                .Select(t => !string.IsNullOrWhiteSpace(t.SenderName) ? t.SenderName
-                    : !string.IsNullOrWhiteSpace(t.SenderId) ? t.SenderId
-                    : "订阅者")
-                .Distinct();
-            var message = QqMessages.GameEnded(settings.MessageFormat, code, names);
-            var (sent, _) = await SendToSessionAsync(settings, group.Key, message);
-            if (sent)
-            {
-                ok += group.Count();
-            }
-        }
-
-        _logger.LogInformation("[RoomMonitor] Game {Code} ended; notified {Ok}/{Count} subscribers.", code, ok, targets.Count);
     }
 }

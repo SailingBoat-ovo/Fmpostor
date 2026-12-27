@@ -6,6 +6,22 @@
 
 ## 中文
 
+### Max-821.3-20261227
+
+上一版本：Max-821.2-20261226。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
+
+#### 📊 `/api/status` 房号可见性改造与网页订阅支持
+
+- 房间列表中房号、房主与备注的可见性（`hidden`）改为**仅由 `#m on` / `#m off`（`broadcast`）决定**，不再因为房间设为私密而隐藏房号（私密房开启广播时 `hidden: false`，公开房关闭广播时 `hidden: true`）；`current.listedRooms` 同步统计所有开启广播的房间数。
+- `rooms[]` 每个房间新增两个字段（支持 `?history=false` 轻量高频轮询）：
+  - `id`：12 位小写十六进制稳定房间标识，不含房号信息，同一房间生命周期内不变，重用房号或重启后唯一。
+  - `lastEndedAt`：该房间最近一次对局结束的 Unix 秒级时间戳（尚未结束过对局时为 `0`），由 `IGameEndedEvent` 实时更新，供外部状态页实现浏览器系统通知与铃声提醒。
+
+#### 🤖 移除 QQ 群订阅功能（迁移至网页端）
+
+- 服务端、Web 面板及配置移除 `#订阅` / `#退订` 命令、`webadmin_subscriptions.json` 与对局结束 QQ 群提醒（旧 `webadmin_monitor.json` 中的残留配置字段会被自动忽略）；保留 `#在线状态`、`#会话ID`、`#帮助` 及游戏内 `#m` / `/cdj send` 房间推送。
+- 配套 AstrBot 插件 `astrbot_plugin_fmpostor` 同步更新至 `v1.0.2`，默认清空前缀订阅命令并在服务端下发空列表时同步清空缓存。
+
 ### Max-821.2-20261226
 
 上一版本：Max-821.1-20261213。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
@@ -410,6 +426,22 @@ CPU 型号和核心数、内存总量、系统版本、运行时长；实时 CPU
 ---
 
 ## English
+
+### Max-821.3-20261227
+
+Previous version: Max-821.2-20261226. Upgrade in one click from the panel's auto-update page. Upgrading never touches config.json or webadmin_*.json.
+
+#### 📊 `/api/status` room visibility & web subscription fields
+
+- Room code, host, and remark visibility (`hidden`) in `/api/status` now depends **solely on `#m on` / `#m off` (`broadcast`)**, regardless of whether the room is public or private (`hidden = !broadcast`). `current.listedRooms` counts all rooms with broadcast enabled.
+- Added two fields to every object in `rooms[]` (alongside existing `?history=false` lightweight polling):
+  - `id`: 12-character lowercase hex opaque room identifier that never leaks the room code, stays stable for the room's lifetime, and differs across room-code reuse or restarts.
+  - `lastEndedAt`: Unix timestamp in seconds (`0` if the room has not ended a round yet), updated on `IGameEndedEvent` to power web-based round-end notifications.
+
+#### 🤖 Removed QQ bot room subscriptions (moved to web)
+
+- Removed `#订阅` / `#退订`, `webadmin_subscriptions.json`, QQ round-end subscription reminders, and the corresponding panel fields (legacy keys in existing `webadmin_monitor.json` files are ignored cleanly); `#在线状态`, `#会话ID`, `#帮助`, and in-game `#m` / `/cdj send` pushes remain intact.
+- Companion AstrBot plugin `astrbot_plugin_fmpostor` updated to `v1.0.2` with empty default prefix commands and proper clearing when the server returns an empty `prefixCommands` list.
 
 ### Max-821.2-20261226
 

@@ -44,7 +44,7 @@ public class WebAdminController : ControllerBase
     private readonly UpdateService _update;
     private readonly ILogger<WebAdminController> _logger;
 
-    internal static readonly string PluginVersion = "Max-821.2-20261226";
+    internal static readonly string PluginVersion = "Max-821.3-20261227";
 
     public WebAdminController(
         GameTrackerService tracker,
@@ -2555,8 +2555,6 @@ public class WebAdminController : ControllerBase
             {
                 status = QqMessages.DefaultStatusCommands,
                 help = QqMessages.DefaultHelpCommands,
-                subscribe = QqMessages.DefaultSubscribeCommands,
-                unsubscribe = QqMessages.DefaultUnsubscribeCommands,
                 sessionId = QqMessages.DefaultSessionIdCommands,
             },
             messageFormat = QqMessages.NormalizeFormat(s.MessageFormat),
@@ -2603,12 +2601,10 @@ public class WebAdminController : ControllerBase
             List<string>? statusTriggers = body.TryGetProperty("statusTriggers", out var tg) ? tg.Deserialize<List<string>>() : null;
             List<string>? Cmds(string key) => body.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Array ? v.Deserialize<List<string>>() : null;
             var helpCmds = Cmds("helpCommands");
-            var subCmds = Cmds("subscribeCommands");
-            var unsubCmds = Cmds("unsubscribeCommands");
             var sidCmds = Cmds("sessionIdCommands");
             string? messageFormat = body.TryGetProperty("messageFormat", out var mf) ? mf.GetString() : null;
 
-            var commandProblem = _roomMonitor.ValidateCommands(statusTriggers, helpCmds, subCmds, unsubCmds, sidCmds);
+            var commandProblem = _roomMonitor.ValidateCommands(statusTriggers, helpCmds, sidCmds);
             if (commandProblem != null)
             {
                 return Ok(new { success = false, message = commandProblem });
@@ -2629,7 +2625,7 @@ public class WebAdminController : ControllerBase
             }
 
             _roomMonitor.UpdateSettings(enabled, url, token, sessions, name, reportTpl, statusTpl, statusTriggers,
-                helpCmds, subCmds, unsubCmds, sidCmds, messageFormat);
+                helpCmds, sidCmds, messageFormat);
             _roomMonitor.UpdateRoomLineTemplates(lineTpl, emptyText);
             _logService.AddLog("monitor_settings", "Updated room monitor settings", GetClientIp());
 

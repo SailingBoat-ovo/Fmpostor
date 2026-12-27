@@ -986,7 +986,7 @@
               <div class="card-note">通过 <b>AstrBot</b> 收发 QQ 消息（AstrBot 可直接接入 QQ 官方机器人）。<br>
                 ① 发送：在 AstrBot 面板「设置 → OpenAPI」创建 API Key（勾选 <code>im</code> 权限）填到下方；推送会话填 AstrBot 的会话 ID（UMO）：在要推送的群里 @机器人 发 <code>#会话ID</code>（需先装好 AstrBot 插件），把回复整段复制过来，或者在下方「最近发过命令的群」里点「添加」。格式是 <code>机器人ID:GroupMessage:群ID</code>，QQ 官方机器人的群 ID 不是 QQ 群号，不要手写。<br>
                 ② 接收群命令：在 AstrBot 安装 <code>astrbot_plugin_fmpostor</code> 插件，填入本服务端地址和下方的桥接口令。<br>
-                QQ 官方机器人主动在群里发言（#m 推送、定时公告、订阅提醒）需要群主在群设置里打开「机器人主动在群聊内发言」；群命令的回复不受此限制。</div>
+                QQ 官方机器人主动在群里发言（#m 推送、定时公告）需要群主在群设置里打开「机器人主动在群聊内发言」；群命令的回复不受此限制。</div>
               <div class="form-row">
                 <div class="form-group"><label>启用 QQ 广播</label><select id="monitorEnabled"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">关闭后 #m 推送和群命令都不再处理。</div></div>
                 <div class="form-group"><label>AstrBot 地址</label><input type="text" id="monitorAstrUrl" placeholder="如 http://127.0.0.1:6185" class="mono"><div class="hint">填 AstrBot WebUI 的地址（默认端口 6185），不是本服务端的 …/webadmin 地址。</div></div>
@@ -1010,10 +1010,6 @@
                 <div class="form-row">
                   <div class="form-group"><label>状态命令（回复在线房间）</label><input type="text" id="monitorStatusTriggers" placeholder="#在线状态" style="font-family:var(--mono);"></div>
                   <div class="form-group"><label>帮助命令</label><input type="text" id="monitorHelpCommands" placeholder="#帮助,#help" style="font-family:var(--mono);"></div>
-                </div>
-                <div class="form-row">
-                  <div class="form-group"><label>订阅命令（后面跟房间号）</label><input type="text" id="monitorSubscribeCommands" placeholder="#订阅" style="font-family:var(--mono);"></div>
-                  <div class="form-group"><label>退订命令（后面跟房间号）</label><input type="text" id="monitorUnsubscribeCommands" placeholder="#退订" style="font-family:var(--mono);"></div>
                   <div class="form-group"><label>会话 ID 命令</label><input type="text" id="monitorSessionIdCommands" placeholder="#会话ID,#sid" style="font-family:var(--mono);"></div>
                 </div>
                 <div class="form-row">
@@ -1026,7 +1022,7 @@
                 <div class="hint">消息的样子完全由下面三个模板决定，排版用 Markdown 自己写（标题 <code>##</code>、加粗 <code>**文字**</code>、列表 <code>- </code>、引用 <code>&gt; </code>、分割线 <code>***</code>）。占位符只填入最基本的数据，比如 <code>{code}</code> 就是 <code>ABCDEF</code>、<code>{players}</code> 就是 <code>6</code>，不带任何表情和格式。右侧是实时预览（有在线房间时用真实房间，没有时用两个示例房间）。三个模板都随本卡片的「保存全部」一起保存。</div>
               </div>
                 <div class="tpl-editor" data-tpl="monitorRoomReportTemplate" data-kind="report" data-vars="msg">
-                  <div class="tpl-head"><div><div class="sub-title">消息一 · 房间报告</div><div class="hint">房主在游戏里发 #m 时推送到订阅的群。<code>{rooms}</code> 的每一行由下面的「房间行模板」生成。</div></div><div class="spacer"></div><button class="btn btn-ghost btn-xs tpl-full-btn" onclick="tplToggleFull('monitorRoomReportTemplate')">全屏编辑</button><button class="btn btn-ghost btn-xs" onclick="resetMonitorTemplate('monitorRoomReportTemplate','defaultRoomReportTemplate')">恢复默认</button></div>
+                  <div class="tpl-head"><div><div class="sub-title">消息一 · 房间报告</div><div class="hint">房主在游戏里发 #m 时推送到配置的群。<code>{rooms}</code> 的每一行由下面的「房间行模板」生成。</div></div><div class="spacer"></div><button class="btn btn-ghost btn-xs tpl-full-btn" onclick="tplToggleFull('monitorRoomReportTemplate')">全屏编辑</button><button class="btn btn-ghost btn-xs" onclick="resetMonitorTemplate('monitorRoomReportTemplate','defaultRoomReportTemplate')">恢复默认</button></div>
                   <div class="rich-bar tpl-bar" data-for="monitorRoomReportTemplate"></div>
                   <div class="tpl-grid">
                     <div class="tpl-edit-col"><textarea id="monitorRoomReportTemplate" class="rich-input tpl-input" rows="12" spellcheck="false"></textarea><div class="tpl-count" id="monitorRoomReportTemplateCount"></div></div>
@@ -1051,14 +1047,14 @@
                 </div>
                 <div class="form-group" style="margin-top:12px;"><label>没有房间时 {rooms} 显示的文字</label><input type="text" id="monitorEmptyRoomsText" maxlength="200" placeholder="暂时没有在线房间"><div class="hint">留空使用默认「暂时没有在线房间」。</div></div>
 
-              <div style="font-size:12px;color:var(--text-muted);line-height:1.7;margin-top:10px;">群内命令经 AstrBot 插件转发，命令名以上方「QQ 群命令」为准（默认 <code>#在线状态</code> · <code>#订阅 房间号</code> · <code>#退订 房间号</code> · <code>#会话ID</code> · <code>#帮助</code>）。房主游戏内 <code>#m</code> 推送房间报告，<code>#m 备注</code> 报告中本房间附一次性备注。</div>
+              <div style="font-size:12px;color:var(--text-muted);line-height:1.7;margin-top:10px;">群内命令经 AstrBot 插件转发，命令名以上方「QQ 群命令」为准（默认 <code>#在线状态</code> · <code>#会话ID</code> · <code>#帮助</code>）。房主游戏内 <code>#m</code> 推送房间报告，<code>#m 备注</code> 报告中本房间附一次性备注。</div>
             </div>
           </div>
           <div class="card">
             <div class="card-head"><h3>QQ 群广播统计</h3><span class="file-tag" title="保存在服务端程序目录下的 webadmin_broadcaststats.json">webadmin_broadcaststats.json</span><span class="card-desc">QQ 侧记录发送者昵称与命令；游戏内 #m 记录好友代码+玩家名</span><div class="spacer" style="flex:1;"></div><button class="btn btn-ghost btn-sm" onclick="clearBStats()">🗑 清空统计</button></div>
             <div class="card-body" style="padding:0;">
               <div style="max-height:360px;overflow:auto;">
-                <table class="data-table"><thead><tr><th>时间</th><th>来源</th><th>发送者 / 订阅者</th><th>群号</th><th>内容</th><th></th></tr></thead><tbody id="bStatsBody"><tr><td colspan="6" class="empty">加载中...</td></tr></tbody></table>
+                <table class="data-table"><thead><tr><th>时间</th><th>来源</th><th>发送者</th><th>群号</th><th>内容</th><th></th></tr></thead><tbody id="bStatsBody"><tr><td colspan="6" class="empty">加载中...</td></tr></tbody></table>
               </div>
             </div>
           </div>

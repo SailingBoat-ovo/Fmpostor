@@ -21,9 +21,9 @@ using Microsoft.Extensions.Logging;
 namespace Fmpostor.Server.Http;
 
 /// <summary>
-///     Data for the public status endpoint: live counts, the room list (codes only for public rooms),
-///     game traffic, machine load and a 36-hour history in 5-minute buckets that survives restarts
-///     (logs/status-history.json).
+///     Data for the public status endpoint: live counts, the room list (codes shown for rooms with
+///     broadcast enabled via #m on), game traffic, machine load and a 36-hour history in 5-minute
+///     buckets that survives restarts (logs/status-history.json).
 /// </summary>
 public sealed class ServerStatsService : IEventListener, IHostedService, IDisposable
 {
@@ -31,6 +31,8 @@ public sealed class ServerStatsService : IEventListener, IHostedService, IDispos
     public const int HistoryHours = 36;
     private const int SampleSeconds = 10;
     private const int MaxRows = HistoryHours * 3600 / BucketSeconds;
+    private static readonly object RoomIdKey = new();
+    private static readonly object LastEndedAtKey = new();
 
     /// <summary>Column names of <see cref="History" /> rows, in order.</summary>
     public static readonly string[] HistoryColumns =
@@ -65,7 +67,7 @@ public sealed class ServerStatsService : IEventListener, IHostedService, IDispos
 
     public sealed record Traffic(double InPps, double OutPps, double InKbps, double OutKbps);
 
-    public sealed record RoomInfo(string Code, string Host, int Players, int Max, string State, string Map, int Impostors, string Remark, bool Hidden, bool Public, bool Broadcast);
+    public sealed record RoomInfo(string Id, string Code, string Host, int Players, int Max, string State, string Map, int Impostors, string Remark, bool Hidden, bool Public, bool Broadcast, long LastEndedAt);
 
     public DateTimeOffset StartedAt => _startedAt;
 
@@ -88,7 +90,21 @@ public sealed class ServerStatsService : IEventListener, IHostedService, IDispos
     public void OnClientConnected(IClientConnectedEvent e) => Interlocked.Increment(ref _connections);
 
     [EventListener]
-    public void OnGameCreated(IGameCreatedEvent e) => Interlocked.Increment(ref _gamesCreated);
+    public void OnGameCreated(IGameCreatedEvent e)
+    {
+        Interlocked.Increment(ref _gamesCreated);
+        GetOrCreateRoomId(e.Game);
+    }
+
+    [EventListener]
+    public void OnGameEnded(IGameEndedEvent e)
+    {
+        var endedAt = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        lock (_lock)
+        {
+            e.Game.Items[LastEndedAtKey] = endedAt;
+        }
+    }
 
     public Task StartAsync(CancellationToken cancellationToken)
     {
@@ -119,9 +135,8 @@ public sealed class ServerStatsService : IEventListener, IHostedService, IDispos
     public static bool IsPlaying(IGame g) => g.GameState is GameStates.Starting or GameStates.Started;
 
     /// <summary>
-    ///     Rooms for the public page. Private rooms and rooms whose host turned broadcasts off (#m off)
-    ///     are listed without code, host or remark. Public and Broadcast say which of the two it is;
-    ///     Broadcast follows #m on / #m off live.
+    ///     Rooms for the public page. Visibility of code, host and remark follows #m on / #m off
+    ///     (Broadcast) live, regardless of whether the room is public or private.
     /// </summary>
     public List<RoomInfo> Rooms(IEnumerable<IGame> games)
     {
@@ -129,9 +144,10 @@ public sealed class ServerStatsService : IEventListener, IHostedService, IDispos
         foreach (var g in games)
         {
             var broadcast = RoomMonitorService.IsBroadcastEnabled(g);
-            var hidden = !g.IsPublic || !broadcast;
+            var hidden = !broadcast;
             var remark = !hidden && g.Items.TryGetValue(RoomMonitorService.RoomRemarkKey, out var r) && r is string s ? s : "";
             list.Add(new RoomInfo(
+                GetOrCreateRoomId(g),
                 hidden ? "" : g.Code.ToString(),
                 hidden ? "" : g.Host?.Client?.Name ?? "",
                 g.PlayerCount,
@@ -142,10 +158,34 @@ public sealed class ServerStatsService : IEventListener, IHostedService, IDispos
                 remark,
                 hidden,
                 g.IsPublic,
-                broadcast));
+                broadcast,
+                GetLastEndedAt(g)));
         }
 
         return list.OrderBy(x => x.Hidden).ThenByDescending(x => x.Players).ToList();
+    }
+
+    private string GetOrCreateRoomId(IGame game)
+    {
+        lock (_lock)
+        {
+            if (game.Items.TryGetValue(RoomIdKey, out var existing) && existing is string id && id.Length > 0)
+            {
+                return id;
+            }
+
+            id = Guid.NewGuid().ToString("N")[..12];
+            game.Items[RoomIdKey] = id;
+            return id;
+        }
+    }
+
+    private long GetLastEndedAt(IGame game)
+    {
+        lock (_lock)
+        {
+            return game.Items.TryGetValue(LastEndedAtKey, out var val) && val is long ts ? ts : 0;
+        }
     }
 
     public List<long[]> History()

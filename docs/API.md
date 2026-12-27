@@ -42,7 +42,7 @@
 ```json
 {
   "online": true,
-  "version": "Max-821.2-20261226",
+  "version": "Max-821.3-20261227",
   "now": 1796521379,
   "startedAt": 1796440000,
   "uptimeSeconds": 81379,
@@ -52,8 +52,8 @@
   },
   "totals": { "connections": 1204, "roomsCreated": 311 },
   "rooms": [
-    { "code": "ABCDEF", "host": "小明", "players": 8, "max": 15, "state": "waiting", "map": "Skeld", "impostors": 2, "remark": "新手局", "hidden": false, "public": true, "broadcast": true },
-    { "code": "", "host": "", "players": 6, "max": 15, "state": "playing", "map": "Polus", "impostors": 2, "remark": "", "hidden": true, "public": true, "broadcast": false }
+    { "id": "a3f91b2c04e8", "code": "ABCDEF", "host": "小明", "players": 8, "max": 15, "state": "waiting", "map": "Skeld", "impostors": 2, "remark": "新手局", "hidden": false, "public": false, "broadcast": true, "lastEndedAt": 1796521100 },
+    { "id": "9e40c71d8a52", "code": "", "host": "", "players": 6, "max": 15, "state": "playing", "map": "Polus", "impostors": 2, "remark": "", "hidden": true, "public": true, "broadcast": false, "lastEndedAt": 0 }
   ],
   "system": {
     "os": "linux", "cpuCores": 4, "cpuPercent": 12.5, "processCpuPercent": 3.1,
@@ -76,12 +76,12 @@
 | `current.waiting` / `playing` | 等待中 / 正在对局的房间数 |
 | `current.publicRooms` | 公开房间数 |
 | `current.broadcastOffRooms` | 房主用 `#m off` 关掉广播的房间数 |
-| `current.listedRooms` | 给出房号的房间数（公开且广播开着） |
+| `current.listedRooms` | 给出房号的房间数（广播开着，不受公开/私密影响） |
 | `current.connectedClients` | 当前连着服务器的客户端数（包括还没进房间的） |
 | `current.inPps` / `outPps` | 游戏流量：每秒收到 / 发出的包数（最近 10 秒平均） |
 | `current.inMbps` / `outMbps` | 游戏流量带宽 |
 | `totals.connections` / `roomsCreated` | 本次启动以来的游戏连接总数（重连会再算一次）/ 开房总数 |
-| `rooms[]` | 当前房间。`state` 为 `waiting` 或 `playing`；`remark` 是房主用 `#m 备注` 或 `/cdj send 备注` 写的备注。私密房间和房主用 `#m off` 关掉广播的房间 `hidden` 为 `true`，不给出房号、房主和备注。`public` 表示是否公开房间；`broadcast` 是房间的广播开关，房主发 `#m off` / `#m on` 后立即变化（新房间默认 `true`） |
+| `rooms[]` | 当前房间。`id` 是 12 位小写十六进制稳定房间标识（不含房号信息）；`state` 为 `waiting` 或 `playing`；`remark` 是房主用 `#m 备注` 或 `/cdj send 备注` 写的备注；`lastEndedAt` 是最近一次对局结束的 Unix 秒级时间戳（未结束过为 `0`）。房号、房主与备注的可见性仅跟随 `broadcast`（`#m on` / `#m off`，新房间默认 `true`），`hidden` 严格等于 `!broadcast`（`hidden: true` 时不给出房号、房主和备注）；`public` 仅表示是否公开房间，不影响房号显示 |
 | `system` | 服务器资源：CPU 使用率、本进程 CPU、内存、本进程内存、网卡带宽 |
 | `history` | 最近 36 小时，每 5 分钟一行，列顺序见 `columns`。人数、房间、对局、流量取这 5 分钟的峰值；`cpu`、`processCpu` 是千分比（125 = 12.5%）；内存（MB）和网卡带宽（kbps）取平均。服务端没运行的时段没有行，可以据此算在线率。保存在 `logs/status-history.json`，重启后保留 |
 
@@ -91,7 +91,7 @@
 
 #### `GET /webadmin/api/ping` · `GET /webadmin/api/version`
 
-`{"success":true,"message":"pong","time":"..."}` 与 `{"version":"Max-821.2-20261226"}`。
+`{"success":true,"message":"pong","time":"..."}` 与 `{"version":"Max-821.3-20261227"}`。
 
 ### 3. 游戏客户端接口
 
@@ -288,7 +288,7 @@
 | 方法 | 路径 | 权限 | 参数 | 说明 |
 |---|---|---|---|---|
 | GET | `/api/monitor` | 管理员 | | 全部 QQ 设置，以及各模板的内置默认 |
-| POST | `/api/monitor` | 管理员 | `enabled`、`astrBotUrl`、`astrBotApiKey`、`targetSessions[]`、`serverName`、`messageFormat`（markdown / plain）、`roomReportTemplate`、`statusReplyTemplate`、`roomLineTemplate`、`emptyRoomsText`、`statusTriggers[]`、`helpCommands[]`、`subscribeCommands[]`、`unsubscribeCommands[]`、`sessionIdCommands[]` | 保存。省略的字段不修改；模板与内置默认相同时按「未自定义」保存 |
+| POST | `/api/monitor` | 管理员 | `enabled`、`astrBotUrl`、`astrBotApiKey`、`targetSessions[]`、`serverName`、`messageFormat`（markdown / plain）、`roomReportTemplate`、`statusReplyTemplate`、`roomLineTemplate`、`emptyRoomsText`、`statusTriggers[]`、`helpCommands[]`、`sessionIdCommands[]` | 保存。省略的字段不修改；模板与内置默认相同时按「未自定义」保存 |
 | POST | `/api/monitor/preview` | 登录 | 见下 | 按真实发送的渲染方式预览模板 |
 | POST | `/api/monitor/test` | 管理员 | `session` | 向一个会话发测试消息 |
 | POST | `/api/monitor/bridge-token` | 管理员 | | 重新生成桥接口令 |
@@ -357,12 +357,12 @@ The answer looks like the example in the Chinese section above.
 | `current.waiting` / `playing` | rooms waiting / playing |
 | `current.publicRooms` | public rooms |
 | `current.broadcastOffRooms` | rooms whose host turned broadcasts off with `#m off` |
-| `current.listedRooms` | rooms listed with their code (public, broadcast on) |
+| `current.listedRooms` | rooms listed with their code (`broadcast: true`, regardless of public/private) |
 | `current.connectedClients` | clients connected right now, including those not in a room yet |
 | `current.inPps` / `outPps` | game traffic: packets received / sent per second (last 10 seconds) |
 | `current.inMbps` / `outMbps` | game traffic bandwidth |
 | `totals.connections` / `roomsCreated` | game connections (a reconnect counts again) / rooms created since this start |
-| `rooms[]` | current rooms. `state` is `waiting` or `playing`; `remark` is the host's `#m` / `/cdj send` note. Private rooms and rooms whose host turned broadcasts off (`#m off`) have `hidden: true` and no code, host or remark. `public` says whether the room is public; `broadcast` is the room's broadcast switch and changes as soon as the host sends `#m off` / `#m on` (new rooms start at `true`) |
+| `rooms[]` | current rooms. `id` is a stable 12-char lowercase hex room identifier (contains no room code); `state` is `waiting` or `playing`; `remark` is the host's `#m` / `/cdj send` note; `lastEndedAt` is the Unix-second timestamp of the last round end (`0` if never ended). Visibility of code, host and remark follows `broadcast` (`#m on` / `#m off`, default `true`) only, with `hidden` equal to `!broadcast` (`hidden: true` blanks code, host and remark); `public` only reflects lobby privacy and no longer hides the room code |
 | `system` | machine load: CPU, server process CPU, memory, server process memory, network bandwidth |
 | `history` | the last 36 hours, one row per 5 minutes, columns as listed in `columns`. Players, rooms, games and traffic are the peak of those 5 minutes; `cpu` and `processCpu` are in tenths of a percent (125 = 12.5%); memory (MB) and network (kbps) are averages. Periods when the server was not running have no rows, so uptime can be derived from the gaps. Stored in `logs/status-history.json`, kept across restarts |
 
@@ -372,7 +372,7 @@ Plain text saying the server is running, with its version.
 
 #### `GET /webadmin/api/ping` · `GET /webadmin/api/version`
 
-`{"success":true,"message":"pong","time":"..."}` and `{"version":"Max-821.2-20261226"}`.
+`{"success":true,"message":"pong","time":"..."}` and `{"version":"Max-821.3-20261227"}`.
 
 ### 3. Game client endpoints
 
@@ -569,7 +569,7 @@ The answer is `{"success":true,"kind":"players","count":N,"records":[…]}`. A p
 | Method | Path | Access | Parameters | Purpose |
 |---|---|---|---|---|
 | GET | `/api/monitor` | admin | | every QQ setting plus each template's built-in default |
-| POST | `/api/monitor` | admin | `enabled`, `astrBotUrl`, `astrBotApiKey`, `targetSessions[]`, `serverName`, `messageFormat` (markdown / plain), `roomReportTemplate`, `statusReplyTemplate`, `roomLineTemplate`, `emptyRoomsText`, `statusTriggers[]`, `helpCommands[]`, `subscribeCommands[]`, `unsubscribeCommands[]`, `sessionIdCommands[]` | save; omitted fields stay unchanged, a template equal to the built-in default is stored as "not customised" |
+| POST | `/api/monitor` | admin | `enabled`, `astrBotUrl`, `astrBotApiKey`, `targetSessions[]`, `serverName`, `messageFormat` (markdown / plain), `roomReportTemplate`, `statusReplyTemplate`, `roomLineTemplate`, `emptyRoomsText`, `statusTriggers[]`, `helpCommands[]`, `sessionIdCommands[]` | save; omitted fields stay unchanged, a template equal to the built-in default is stored as "not customised" |
 | POST | `/api/monitor/preview` | login | see below | preview a template exactly as it would be sent |
 | POST | `/api/monitor/test` | admin | `session` | send a test message to one session |
 | POST | `/api/monitor/bridge-token` | admin | | generate a new bridge token |

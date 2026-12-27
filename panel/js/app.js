@@ -1,6 +1,6 @@
 /* ============================================
    帆船 Impostor Server 管理面板 - App
-   Version: Max-821.2-20261226
+   Version: Max-821.3-20261227
    安全加固：esc() 属性安全化、Agent 操作确认与消毒、
    默认 HTTPS、密码强度、XSS 字段转义补全
    ============================================ */
@@ -1383,8 +1383,6 @@ async function loadMonitorSettings() {
   window._monitorDefaults.commands = d.defaultCommands || {};
   window._monitorDefaults.templates = d.defaultTemplates || {};
   $('monitorHelpCommands').value = (cmds.help || []).join(',');
-  $('monitorSubscribeCommands').value = (cmds.subscribe || []).join(',');
-  $('monitorUnsubscribeCommands').value = (cmds.unsubscribe || []).join(',');
   $('monitorSessionIdCommands').value = (cmds.sessionId || []).join(',');
   $('monitorMessageFormat').value = d.messageFormat || 'markdown';
   window._monitorFormat = $('monitorMessageFormat').value;
@@ -1398,8 +1396,6 @@ function resetQqCommands() {
   const c = (window._monitorDefaults || {}).commands || {};
   $('monitorStatusTriggers').value = (c.status || ['#在线状态']).join(',');
   $('monitorHelpCommands').value = (c.help || ['#帮助', '#help']).join(',');
-  $('monitorSubscribeCommands').value = (c.subscribe || ['#订阅']).join(',');
-  $('monitorUnsubscribeCommands').value = (c.unsubscribe || ['#退订']).join(',');
   $('monitorSessionIdCommands').value = (c.sessionId || ['#会话ID', '#sid']).join(',');
   toast('已恢复为默认命令，保存后生效', 'info');
 }
@@ -1482,8 +1478,6 @@ async function saveMonitorSettings() {
     serverName: $('monitorServerName').value.trim(),
     statusTriggers: triggers,
     helpCommands: splitCommands($('monitorHelpCommands').value),
-    subscribeCommands: splitCommands($('monitorSubscribeCommands').value),
-    unsubscribeCommands: splitCommands($('monitorUnsubscribeCommands').value),
     sessionIdCommands: splitCommands($('monitorSessionIdCommands').value),
     messageFormat: $('monitorMessageFormat').value,
     roomReportTemplate: $('monitorRoomReportTemplate').value,
@@ -2872,7 +2866,7 @@ const AGENT_TOOLS = {
   update_monitor_settings: {
     desc: '更新 QQ 群房间广播（AstrBot）设置 params:{enabled?, astrBotUrl?, astrBotApiKey?, targetSessions?:[] (AstrBot 会话 UMO), serverName?, statusTriggers?:[] (状态命令,默认["#在线状态"]), roomReportTemplate?, statusReplyTemplate?}（模板占位符 {server}/{count}/{rooms}/{time}）',
     run: async (p) => {
-      const body = pick(p, ['enabled', 'astrBotUrl', 'astrBotApiKey', 'targetSessions', 'serverName', 'statusTriggers', 'helpCommands', 'subscribeCommands', 'unsubscribeCommands', 'sessionIdCommands', 'messageFormat', 'roomReportTemplate', 'statusReplyTemplate']);
+      const body = pick(p, ['enabled', 'astrBotUrl', 'astrBotApiKey', 'targetSessions', 'serverName', 'statusTriggers', 'helpCommands', 'sessionIdCommands', 'messageFormat', 'roomReportTemplate', 'statusReplyTemplate']);
       if (Array.isArray(body.targetSessions)) {
         body.targetSessions = body.targetSessions.map(s => String(s).trim()).filter(Boolean);
       }
