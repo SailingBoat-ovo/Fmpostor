@@ -161,10 +161,11 @@ namespace Fmpostor.Server.Net.Inner.Objects
                 writer.Write((ushort)RoleWhenAlive.Value);
             }
 
-            writer.Write((byte)Tasks.Count);
-            for (var i = 0; i < Tasks.Count; i++)
+            var tasks = Tasks;
+            writer.Write((byte)tasks.Count);
+            for (var i = 0; i < tasks.Count; i++)
             {
-                Tasks[i].Serialize(writer);
+                tasks[i].Serialize(writer);
             }
 
             var (friendCode, puid) = ResolveIdentifiers();
@@ -204,16 +205,18 @@ namespace Fmpostor.Server.Net.Inner.Objects
             }
 
             var taskCount = reader.ReadByte();
-
-            if (Tasks.Count < taskCount)
-            {
-                taskCount = (byte)Tasks.Count;
-            }
+            var previousTasks = Tasks;
+            var tasks = new List<TaskInfo>(taskCount);
 
             for (var i = 0; i < taskCount; i++)
             {
-                Tasks[i].Deserialize(reader);
+                var task = new TaskInfo(this, _eventManager, 0, null);
+                task.Deserialize(reader);
+                task.Task = previousTasks.Find(p => p.Id == task.Id)?.Task;
+                tasks.Add(task);
             }
+
+            Tasks = tasks;
 
             // 房主拥有这个对象时, 它声明的代码只在服务端自己不知道时才采用:
             // 服务端登录时换到的身份才是权威值, 房主的声明不能覆盖它。

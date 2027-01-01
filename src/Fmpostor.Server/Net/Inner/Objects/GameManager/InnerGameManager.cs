@@ -80,7 +80,7 @@ internal abstract class InnerGameManager : InnerNetObject, IInnerGameManager
         {
             var innerReader = reader.ReadMessage();
             var tag = (int)innerReader.Tag;
-            if (tag < 0 || tag > this._logicComponents.Count)
+            if (tag < 0 || tag >= this._logicComponents.Count)
             {
                 _logger.LogError("Out of bounds in DeserializeAsync of InnerGameManager");
                 continue;

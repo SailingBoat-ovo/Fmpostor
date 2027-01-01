@@ -1,7 +1,7 @@
-using System;
 using System.Threading.Tasks;
 using Fmpostor.Api.Net;
 using Fmpostor.Api.Net.Custom;
+using Fmpostor.Api.Net.Inner;
 using Fmpostor.Api.Net.Inner.Objects;
 using Fmpostor.Server.Net.State;
 
@@ -16,12 +16,52 @@ namespace Fmpostor.Server.Net.Inner.Objects
 
         public override ValueTask<bool> SerializeAsync(IMessageWriter writer, bool initialState)
         {
-            throw new NotImplementedException();
+            return new ValueTask<bool>(false);
         }
 
         public override ValueTask DeserializeAsync(IClientPlayer sender, IClientPlayer? target, IMessageReader reader, bool initialState)
         {
-            throw new NotImplementedException();
+            return default;
+        }
+
+        public override async ValueTask<bool> HandleRpcAsync(ClientPlayer sender, ClientPlayer? target, RpcCalls call, IMessageReader reader)
+        {
+            switch (call)
+            {
+                case RpcCalls.LobbyTimeExpiring:
+                    if (!await ValidateHost(call, sender))
+                    {
+                        return false;
+                    }
+
+                    if (reader.Position < reader.Length)
+                    {
+                        _ = reader.ReadPackedInt32();
+                    }
+
+                    if (reader.Position < reader.Length)
+                    {
+                        _ = reader.ReadBoolean();
+                    }
+
+                    return true;
+
+                case RpcCalls.ExtendLobbyTimer:
+                    if (!await ValidateHost(call, sender))
+                    {
+                        return false;
+                    }
+
+                    if (reader.Position < reader.Length)
+                    {
+                        _ = reader.ReadBoolean();
+                    }
+
+                    return true;
+
+                default:
+                    return await base.HandleRpcAsync(sender, target, call, reader);
+            }
         }
     }
 }

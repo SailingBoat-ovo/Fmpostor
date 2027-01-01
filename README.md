@@ -12,7 +12,7 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-821.3** · 支持 Among Us **19.1** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-821.4** · 支持 Among Us **19.1** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
@@ -152,7 +152,14 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 ### 📝 更新日志
 
-**Max-821.3-20261227**（最新）
+**Max-821.4-20270101**（最新）
+
+- 🔧 修复 H 系列主机模组（EHR / TONE / TOHE / TONX 等）开局与对局中掉线问题：修复 `PackedGameDataTo`（Tag 26）按定长 4 字节读取压缩房号导致 `IndexOutOfRangeException` 断连或整包丢弃的缺陷，并加固 `IsPacketAllowed` 与单子包异常跳过逻辑
+- 🛡️ 修复 RTT 探针在网络抖动时触发 `Reliable packet (size=3) was not ack'd` 超时断连：后台事件快照改为只读缓存不再主动启探测、面板无人查看 30 秒后自动停止、单次探针超时未确认前自动从可靠队列摘除回收
+- 🧹 修复大厅阶段提前补发房主 `InnerPlayerInfo` 引发的重复生成/冲突，收敛定向同步重复注册告警；修复会议定时器在投票结束或房间销毁后未取消导致 `OnPlayerVoted` 空引用，以及玩家离房后仍触发生成超时与延迟欢迎语的问题
+- 🧩 补充 H 系列协议兼容性加固：`InnerLobbyBehaviour` 支持序列化/反序列化与大厅倒计时 RPC（60/61），`InnerPlayerInfo` 完整消费全部任务条目并按任务 ID 匹配完成，`InnerGameManager` 修复逻辑组件下标越界检查
+
+**Max-821.3-20261227**
 
 - 📊 `/api/status` 房号显示改由 `#m on` / `#m off`（`broadcast`）单独控制，不再受房间公开/私密影响；`rooms[]` 新增稳定不透明的房间唯一 `id` 与 Unix 秒级 `lastEndedAt`（对接网页端房间结束订阅提醒）
 - 🤖 移除 QQ 群机器人 `#订阅` / `#退订` 功能（房间结束订阅迁移至网页端），保留 `#在线状态`、`#会话ID`、`#帮助` 与 `#m` / `/cdj send` 推送；配套 `astrbot_plugin_fmpostor` 同步更新至 `v1.0.2`
@@ -252,7 +259,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-821.3** · supports Among Us **19.1** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-821.4** · supports Among Us **19.1** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
@@ -375,7 +382,14 @@ Every HTTP endpoint (status, panel, AstrBot bridge) is documented in 👉 **[doc
 
 ### 📝 Changelog
 
-**Max-821.3-20261227** (latest)
+**Max-821.4-20270101** (latest)
+
+- 🔧 Fixed H-series host-only mod (EHR / TONE / TOHE / TONX) disconnects: fixed `PackedGameDataTo` (Tag 26) reading packed v2 game codes as fixed 4-byte integers (which crashed `IntToGameNameV2` or dropped entire packed batches), hardened `IsPacketAllowed`, and skipped single missing-target submessages without aborting the batch
+- 🛡️ Fixed `HazelRttProbe` causing `Reliable packet (size=3) was not ack'd` timeout disconnects: background event snapshots now read cached ping passively, active probing auto-stops after 30s of panel inactivity, and unacked probe packets are atomically removed and recycled well before Hazel's 5s disconnect timeout
+- 🧹 Restricted host-owned `InnerPlayerInfo` backfill to active rounds (`Starting`/`Started`), demoted expected targeted-spawn duplicate warnings to trace, cancelled `InnerMeetingHud` timers on vote completion/close/game-end/destroy with null-safe event handlers, and prevented post-leave spawn timeouts and delayed welcome messages
+- 🧩 Hardened host-mod protocol handling: `InnerLobbyBehaviour` serialization/deserialization and lobby timer RPCs (60/61), full `InnerPlayerInfo` task deserialization & ID-based `CompleteTask` lookup, and `InnerGameManager` component bounds check
+
+**Max-821.3-20261227**
 
 - 📊 `/api/status` room code visibility now follows `#m on` / `#m off` (`broadcast`) only regardless of room public/private status; `rooms[]` adds an opaque stable room `id` and Unix-second `lastEndedAt` to power web-based round-end reminders
 - 🤖 Removed QQ bot `#订阅` / `#退订` room subscriptions (moved to the web status page), keeping `#在线状态`, `#会话ID`, `#帮助` and `#m` / `/cdj send`; companion `astrbot_plugin_fmpostor` updated to `v1.0.2`

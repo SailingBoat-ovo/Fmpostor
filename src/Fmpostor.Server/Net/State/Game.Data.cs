@@ -187,16 +187,30 @@ namespace Fmpostor.Server.Net.State
 
                                 if (!AddNetObject(obj))
                                 {
-                                    // 这一个失败会把对象标成 uint.MaxValue, 之后针对它的
-                                    // 所有 RPC 都找不到目标 —— 包括房主的 SetRole, 而对局
-                                    // 只有处理到 SetRole 才会从 Starting 进 Started。
-                                    // 所以这条必须能在默认日志级别看到。
-                                    _logger.LogWarning(
-                                        "{Code} - Failed to register {Type} NetId {NetId} (owner {OwnerId}): it already exists.",
-                                        Code.Code,
-                                        obj.GetType().Name,
-                                        obj.NetId,
-                                        obj.OwnerId);
+                                    if (toPlayer)
+                                    {
+                                        // 房主在玩家加入/重连时通过 GameDataTo 定向补发已有对象(大厅/已有玩家等)的 Spawn,
+                                        // 服务端早已登记这些 NetId, 属于正常定向同步, 不必在默认日志级别刷屏告警。
+                                        _logger.LogTrace(
+                                            "{Code} - Skipping duplicate registration for targeted spawn of {Type} NetId {NetId} (owner {OwnerId}).",
+                                            Code.Code,
+                                            obj.GetType().Name,
+                                            obj.NetId,
+                                            obj.OwnerId);
+                                    }
+                                    else
+                                    {
+                                        // 这一个失败会把对象标成 uint.MaxValue, 之后针对它的
+                                        // 所有 RPC 都找不到目标 —— 包括房主的 SetRole, 而对局
+                                        // 只有处理到 SetRole 才会从 Starting 进 Started。
+                                        // 所以这条必须能在默认日志级别看到。
+                                        _logger.LogWarning(
+                                            "{Code} - Failed to register {Type} NetId {NetId} (owner {OwnerId}): it already exists.",
+                                            Code.Code,
+                                            obj.GetType().Name,
+                                            obj.NetId,
+                                            obj.OwnerId);
+                                    }
 
                                     obj.NetId = uint.MaxValue;
                                     break;
@@ -285,31 +299,35 @@ namespace Fmpostor.Server.Net.State
 
                         // 让重连者(以及任何中途加入的连接)拿到完整的玩家资料。
                         //
-                        // 开启主机权威时 InnerPlayerInfo 由房主客户端生成(OwnerId = 房主),
-                        // 而 SyncServerObjectsAsync 只补发【服务端自有】对象 —— 这些资料因此
-                        // 不会被发出去; 客户端拿不到资料, 会议界面就只能显示没有名字/颜色的
-                        // 默认小人(投票格全是"无信息小绿人")。
-                        // InnerPlayerInfo.SerializeAsync 是本类已实现的(与角色对象不同),
-                        // 可以安全补发; 客户端对已存在的 NetId 有重复生成保护, 重复发送无害。
-                        var playerInfoCount = 0;
-
-                        foreach (var obj in _allObjects.Values)
+                        // 仅在对局进行中(Starting / Started)补发房主拥有的 InnerPlayerInfo:
+                        // - 在大厅(NotStarted)阶段, 房主收到 SceneChangeFlag 后会立刻用 GameDataTo 同步所有对象,
+                        //   服务端提前补发会与房主同步撞车, 导致重复 Spawn 或 NetId 冲突;
+                        // - 服务端自己拥有的对象(OwnerId == ServerOwned)已由上方 SyncServerObjectsAsync 下发, 跳过避免重复。
+                        if (GameState is GameStates.Starting or GameStates.Started)
                         {
-                            if (obj is InnerPlayerInfo info)
+                            var playerInfoCount = 0;
+
+                            foreach (var obj in _allObjects.Values)
                             {
-                                await SendObjectSpawnAsync(info, sender.Client.Id);
-                                playerInfoCount++;
+                                if (obj is InnerPlayerInfo info && info.OwnerId != ServerOwned)
+                                {
+                                    await SendObjectSpawnAsync(info, sender.Client.Id);
+                                    playerInfoCount++;
+                                }
+                            }
+
+                            if (playerInfoCount > 0)
+                            {
+                                _logger.LogInformation(
+                                    "[PlayerInfo] 已向 clientId {ClientId} 补发 {Count} 条玩家资料。",
+                                    sender.Client.Id,
+                                    playerInfoCount);
                             }
                         }
 
                         // Reconnect: the resumed client has now been given the world,
                         // which is the first moment a mod-state restore frame can be
                         // addressed to one of its objects.
-                        _logger.LogInformation(
-                            "[PlayerInfo] 已向 clientId {ClientId} 补发 {Count} 条玩家资料。",
-                            sender.Client.Id,
-                            playerInfoCount);
-
                         await FlushPendingModStateRestoreAsync(sender.Client.Id);
 
                         // 观战者: 到这里房主已经建好它的 PlayerInfo, 补生成指令(kind=4)
@@ -501,6 +519,8 @@ namespace Fmpostor.Server.Net.State
             {
                 case InnerMeetingHud destroyedHud:
                 {
+                    destroyedHud.CancelTimer();
+
                     // 会议界面关闭(放逐动画随即开始): 缓冲期过后重新放行中途加入。
                     NoteMeetingHudDestroyed(destroyedHud);
                     break;

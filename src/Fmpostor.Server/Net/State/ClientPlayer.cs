@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using Fmpostor.Api.Innersloth;
 using Fmpostor.Api.Net;
 using Fmpostor.Api.Net.Inner;
 using Fmpostor.Api.Unity;
@@ -55,12 +56,36 @@ namespace Fmpostor.Server.Net.State
 
         public void InitializeSpawnTimeout()
         {
-            _spawnTimeout.Change(_spawnTimeoutTime, -1);
+            try
+            {
+                _spawnTimeout.Change(_spawnTimeoutTime, Timeout.Infinite);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
 
         public void DisableSpawnTimeout()
         {
-            _spawnTimeout.Change(-1, -1);
+            try
+            {
+                _spawnTimeout.Change(Timeout.Infinite, Timeout.Infinite);
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        public void DisposeSpawnTimeout()
+        {
+            try
+            {
+                _spawnTimeout.Change(Timeout.Infinite, Timeout.Infinite);
+                _spawnTimeout.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
 
         /// <inheritdoc />
@@ -85,7 +110,10 @@ namespace Fmpostor.Server.Net.State
         {
             try
             {
-                if (Character == null)
+                if (Character == null
+                    && Client.Player == this
+                    && Game.GameState != GameStates.Destroyed
+                    && Game.TryGetPlayer(Client.Id, out _))
                 {
                     _logger.LogInformation("{0} - Player {1} spawn timed out, kicking.", Game.Code, Client.Id);
 

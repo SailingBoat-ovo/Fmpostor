@@ -199,13 +199,13 @@ public class GameTrackerService
     ///     (已用 IL 反编译确认 Impostor.Hazel 1.0.1 里就带这个 50 的下限),
     ///     所以 Hazel 永远不会报出 50 以下的数: 局域网 1~2ms 也只会显示 50。
     /// </remarks>
-    internal int ConnectionPing(IClientPlayer p)
+    internal int ConnectionPing(IClientPlayer p, bool startProbe = true)
     {
-        return ExactPing(p) ?? (p.IsAwaitingReconnect ? 0 : (p.Client.Connection is HazelConnection hazel ? hazel.DisplayPingMs : 0));
+        return ExactPing(p, startProbe) ?? (p.IsAwaitingReconnect ? 0 : (p.Client.Connection is HazelConnection hazel ? hazel.DisplayPingMs : 0));
     }
 
     /// <summary>精确的延迟(①游戏连接实测 或 ②ICMP); 都没有时返回 null。</summary>
-    private int? ExactPing(IClientPlayer p)
+    private int? ExactPing(IClientPlayer p, bool startProbe = true)
     {
         if (p.IsAwaitingReconnect)
         {
@@ -213,7 +213,7 @@ public class GameTrackerService
         }
 
         if (p.Client.Connection is HazelConnection hazel
-            && Fmpostor.Server.Net.Hazel.HazelRttProbe.TryGetRttMs(hazel.InnerConnection) is { } rtt)
+            && Fmpostor.Server.Net.Hazel.HazelRttProbe.TryGetRttMs(hazel.InnerConnection, startIfMissing: startProbe) is { } rtt)
         {
             return rtt;
         }

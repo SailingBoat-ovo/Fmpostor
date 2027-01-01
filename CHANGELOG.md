@@ -6,6 +6,29 @@
 
 ## 中文
 
+### Max-821.4-20270101
+
+上一版本：Max-821.3-20261227。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
+
+#### 🔧 修复 H 系列主机模组（EHR / TONE / TOHE / TONX）掉线与协议兼容问题
+
+- **修复 `PackedGameDataTo`（Tag 26）解包崩溃与整包丢弃**：H 系列模组发送的 Tag 26 包头使用压缩编码（`WritePacked`）写入房号，原实现调用定长 `ReadInt32()` 并隐式转 `GameCode`，在约 34% 的 6 位房号上直接触发 `GameCodeParser.IntToGameNameV2` 越界异常把房主踢掉线，在其余约 66% 的房号上被静默丢弃。现已改为优先按 `PackedInt32` 校验（并安全兼容旧定长格式），直接对比原始 `int` 房号避免异常；同时单条子包目标已离房时仅跳过该条，不再中断同批次后续玩家的分发；`IsPacketAllowed` 同步改为原始 `int` 长度与数值校验。
+- **修复 `InnerLobbyBehaviour`、`InnerPlayerInfo` 与 `InnerGameManager` 协议边界**：
+  - `InnerLobbyBehaviour` 不再对 `SerializeAsync`/`DeserializeAsync` 抛出 `NotImplementedException`，并安全处理 `LobbyTimeExpiring`（RPC 60）与 `ExtendLobbyTimer`（RPC 61，兼容空载荷与布尔载荷）。
+  - `InnerPlayerInfo.DeserializeAsync` 完整消费包内全部 `taskCount` 条任务记录并保留已有任务元数据，防止任务数增加后流错位导致 `FriendCode`/`Puid` 损坏；`InnerPlayerControl.HandleCompleteTask` 改为按任务 `Id` 查找。
+  - `InnerGameManager.DeserializeAsync` 修复 `tag >= _logicComponents.Count` 差一越界判断。
+
+#### 🛡️ 修复 RTT 探针诱发 `Reliable packet (size=3)` 超时断连
+
+- `EventLogService` 采集后台进出/聊天快照时改为只读延迟缓存（`startProbe: false`），不再在无人查看面板时给全服玩家启动每 2 秒一次的探测循环；面板查询触发的探测在 30 秒无人继续查看后自动停止。
+- `HazelRttProbe` 每次发出的 3 字节 Ping 探针最长只等待 `DisconnectTimeout / 2`（上限 1.8 秒），超时未确认时自动从 `reliableDataPacketsSent` 原子摘除并回收，杜绝探针包触发 Hazel 5 秒可靠包超时断连。
+
+#### 🧹 修复大厅同步冲突、僵尸会议定时器与离房残留任务
+
+- 房主自管 `InnerPlayerInfo` 补发限定仅在对局中（`Starting` / `Started`）执行并跳过服务端自有对象，避免大厅进房时与房主 `GameDataTo` 同步撞车（消除 `NetId 4294967295` 异常与无意义告警），同时保留断线重连与中途观战的玩家资料补发；定向同步（`GameDataTo`）中已登记 NetId 的日志降级为 `Trace`。
+- `InnerMeetingHud` 兜底定时器在收到 `VotingComplete`、`CloseMeeting`、会议对象销毁、对局结束、房间销毁或新会议开启时立即取消，且 `HandleVotingCompleteAsync` 幂等防重入；投票与放逐事件处理补充空引用保护，彻底消除房间解散后仍触发 `OnPlayerVoted` `NullReferenceException` 的问题。
+- 玩家离房时立即销毁生成超时定时器（`DisposeSpawnTimeout`）并在回调前复核玩家仍在房内；延迟欢迎语发出前增加在线状态与大厅状态复核，不再向已离开的玩家发送欢迎语。
+
 ### Max-821.3-20261227
 
 上一版本：Max-821.2-20261226。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
@@ -426,6 +449,29 @@ CPU 型号和核心数、内存总量、系统版本、运行时长；实时 CPU
 ---
 
 ## English
+
+### Max-821.4-20270101
+
+Previous version: Max-821.3-20261227. Upgrade in one click from the panel's auto-update page. Upgrading never touches config.json or webadmin_*.json.
+
+#### 🔧 Fixed H-series host-only mod (EHR / TONE / TOHE / TONX) disconnects & protocol compatibility
+
+- **Fixed `PackedGameDataTo` (Tag 26) crash & silent packet drops**: host-only mods encode the outer `GameId` with `WritePacked` in Tag 26 packets; previously `IsPacketAllowed` read a fixed 4-byte int and implicitly converted it to `GameCode`, crashing `GameCodeParser.IntToGameNameV2` on ~34% of v2 room codes and silently dropping the entire batch on the remaining ~66%. Tag 26 now parses packed `GameId` first (with safe fixed-int fallback), compares raw `int` values everywhere (`IsPacketAllowed` included), and skips individual invalid-target submessages without aborting subsequent submessages in the same batch.
+- **Hardened `InnerLobbyBehaviour`, `InnerPlayerInfo`, and `InnerGameManager`**:
+  - `InnerLobbyBehaviour` no longer throws `NotImplementedException` on `SerializeAsync`/`DeserializeAsync` and safely handles `LobbyTimeExpiring` (RPC 60) and `ExtendLobbyTimer` (RPC 61, both empty and boolean payloads).
+  - `InnerPlayerInfo.DeserializeAsync` now consumes all `taskCount` task entries while preserving existing task metadata so trailing `FriendCode`/`Puid` strings never misalign; `InnerPlayerControl.HandleCompleteTask` looks up tasks by `Id`.
+  - Fixed the off-by-one bounds check (`tag >= _logicComponents.Count`) in `InnerGameManager.DeserializeAsync`.
+
+#### 🛡️ Fixed `HazelRttProbe` causing `Reliable packet (size=3)` timeout disconnects
+
+- `EventLogService` snapshots now read cached ping passively (`startProbe: false`) instead of starting active 2-second probes for every player; active panel probes automatically stop after 30 seconds of panel inactivity.
+- Each 3-byte Ping probe waits at most `DisconnectTimeout / 2` (capped at 1.8s) and is atomically removed from `reliableDataPacketsSent` and recycled if unacknowledged, ensuring RTT probes can never trigger Hazel's 5-second reliable packet disconnect timeout.
+
+#### 🧹 Fixed lobby sync collisions, zombie meeting timers & post-leave tasks
+
+- Restricted host-owned `InnerPlayerInfo` backfill on `SceneChangeFlag` to active rounds (`Starting`/`Started`) while skipping server-owned objects, preventing duplicate-spawn collisions in lobbies while preserving mid-game reconnect/spectator sync; targeted `GameDataTo` duplicate-registration logs were lowered to `Trace`.
+- Cancelled `InnerMeetingHud` timers immediately on `VotingComplete`, `CloseMeeting`, object destruction, game end, room destruction, or replacement, made `HandleVotingCompleteAsync` idempotent, and added null-safety guards in vote/exile event listeners to eliminate post-destroy `NullReferenceException`s.
+- Disposed player spawn-timeout timers on leave (`DisposeSpawnTimeout`) with active-membership guards in `RunSpawnTimeout`, and verified the player is still connected in the lobby before sending delayed welcome messages.
 
 ### Max-821.3-20261227
 

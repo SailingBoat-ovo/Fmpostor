@@ -315,10 +315,30 @@ namespace Fmpostor.Server.Net
 
                 case MessageFlags.PackedGameDataTo:
                 {
+                    if (Player == null)
+                    {
+                        return;
+                    }
+
+                    var game = Player.Game;
+
+                    // PackedGameDataTo encodes GameId as a packed int32 (unlike GameData/GameDataTo's fixed int32).
+                    // Accept packed GameId first and fall back safely to fixed int32 for older senders.
+                    if (!TryConsumePackedOrFixedGameCode(reader, game.Code.Value))
+                    {
+                        _logger.LogWarning("PackedGameDataTo contained wrong game code.");
+                        return;
+                    }
+
                     // We're limiting this to hosts right now. If you have a use case for this for
                     // players to use this feature, we're open to changing this.
-                    if (!IsPacketAllowed(reader, true, flag))
+                    if (game.HostId != Id)
                     {
+                        _logger.LogWarning(
+                            "[{0}] Client sent packet {1} only allowed by the host ({2}).",
+                            Id,
+                            MessageFlags.FlagToString(flag),
+                            game.HostId);
                         return;
                     }
 
@@ -340,25 +360,30 @@ namespace Fmpostor.Server.Net
                             return;
                         }
 
-                        if (packed.ReadInt32() != Player!.Game.Code)
+                        if (packed.Length - packed.Position < sizeof(int) || packed.ReadInt32() != game.Code.Value)
                         {
                             _logger.LogWarning("PackedGameDataTo contained GameDataTo for the wrong game.");
                             return;
                         }
 
                         var position = packed.Position;
-                        var verified = await Player.Game.HandleGameDataAsync(packed, Player, true);
+                        var verified = await game.HandleGameDataAsync(packed, Player, true);
                         packed.Seek(position);
 
-                        if (!verified || Player == null)
+                        if (Player == null)
                         {
                             return;
+                        }
+
+                        if (!verified)
+                        {
+                            continue;
                         }
 
                         using var writer = MessageWriter.Get(messageType);
                         var target = packed.ReadPackedInt32();
                         packed.CopyTo(writer);
-                        await Player.Game.SendToAsync(writer, target);
+                        await game.SendToAsync(writer, target);
                     }
 
                     break;
@@ -517,7 +542,9 @@ namespace Fmpostor.Server.Net
             var game = Player.Game;
 
             // GameCode must match code of the current game assigned to the player.
-            if (message.ReadInt32() != game.Code)
+            // Compare raw Int32 values instead of converting via GameCode, which can
+            // throw IndexOutOfRangeException on malformed bytes inside IntToGameNameV2.
+            if (message.Length - message.Position < sizeof(int) || message.ReadInt32() != game.Code.Value)
             {
                 return false;
             }
@@ -539,6 +566,49 @@ namespace Fmpostor.Server.Net
             }
 
             return true;
+        }
+
+        internal static bool TryConsumePackedOrFixedGameCode(IMessageReader reader, int expectedGameCode)
+        {
+            var startPosition = reader.Position;
+
+            if (TryReadPackedInt32(reader, out var packedCode) && packedCode == expectedGameCode)
+            {
+                return true;
+            }
+
+            reader.Seek(startPosition);
+
+            if (reader.Length - reader.Position >= sizeof(int) && reader.ReadInt32() == expectedGameCode)
+            {
+                return true;
+            }
+
+            reader.Seek(startPosition);
+            return false;
+        }
+
+        private static bool TryReadPackedInt32(IMessageReader reader, out int value)
+        {
+            uint output = 0;
+            var shift = 0;
+
+            while (reader.Position < reader.Length && shift < 35)
+            {
+                var b = reader.ReadByte();
+                output |= (uint)(b & 0x7F) << shift;
+
+                if ((b & 0x80) == 0)
+                {
+                    value = (int)output;
+                    return true;
+                }
+
+                shift += 7;
+            }
+
+            value = 0;
+            return false;
         }
 
         /// <summary>

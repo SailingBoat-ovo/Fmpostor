@@ -1,9 +1,13 @@
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Impostor.Hazel;
+using Impostor.Hazel.Udp;
 using Microsoft.Extensions.Logging;
 
 namespace Fmpostor.Server.Net.Hazel
@@ -24,9 +28,11 @@ namespace Fmpostor.Server.Net.Hazel
     ///       从发出到回调触发的时间就是真实往返时间。按 0.7/0.3 平滑, 不设下限。
     ///       用的是网络库内部的可靠发送方法(反射调用), 不改它的任何代码与行为。
     ///
-    ///     规则:
-    ///       · 面板第一次查询某个连接时才开始测, 连接断开自动停止, 没人看面板就不额外发包;
-    ///       · 超过 30 秒没有新样本就视为没有数据, 交给其它来源(ICMP / 平均值);
+    ///     安全规则:
+    ///       · 面板主动查询(startIfMissing=true)才开始测; 后台日志快照只读取缓存不触发探测;
+    ///       · 超过 30 秒没人继续查询面板就自动停止探测, 连接断开也会立即停止;
+    ///       · 每次探测包如果在 DisconnectTimeout/2 (最多 1.8 秒)内未收到确认, 立刻从
+    ///         reliableDataPacketsSent 原子摘除并回收, 绝不会触发 Hazel 的 5 秒可靠包超时断连;
     ///       · 任何一步失败都只是"没有这个读数", 绝不影响收发本身。
     /// </remarks>
     internal static class HazelRttProbe
@@ -35,6 +41,8 @@ namespace Fmpostor.Server.Net.Hazel
         {
             public double Smoothed = -1;
             public long UpdatedAt;
+            public long LastQueriedAt;
+            public int Running;
         }
 
         private static readonly ConditionalWeakTable<Connection, RttState> States = new();
@@ -45,26 +53,39 @@ namespace Fmpostor.Server.Net.Hazel
         /// <summary>样本多久不更新就视为过期(毫秒)。</summary>
         private const long StaleAfterMs = 30_000;
 
+        /// <summary>面板多久不再查询就自动停止探测循环(毫秒)。</summary>
+        private const long IdleStopAfterMs = 30_000;
+
+        /// <summary>单次探针最长等待确认时间(毫秒), 远小于 Hazel 默认 5000ms DisconnectTimeout。</summary>
+        private const int MaxProbeTimeoutMs = 1800;
+
+        private const int MinProbeTimeoutMs = 400;
+
         /// <summary>网络库协议里的保活包类型。</summary>
         private const byte PingSendOption = 12;
 
         private static MethodInfo? _reliableSend;
+        private static FieldInfo? _reliablePacketsField;
         private static bool _resolved;
         private static ILogger? _logger;
 
-        /// <summary>找到网络库的可靠发送方法。找不到时整套探针不启用, 面板照旧走 ICMP / 平均值。</summary>
+        /// <summary>找到网络库的可靠发送方法与未确认包表。找不到时整套探针不启用, 面板照旧走 ICMP / 平均值。</summary>
         public static void Initialize(ILogger logger)
         {
             _logger = logger;
 
             try
             {
-                _reliableSend = typeof(Impostor.Hazel.Udp.UdpConnection).GetMethod(
+                _reliableSend = typeof(UdpConnection).GetMethod(
                     "ReliableSend",
                     BindingFlags.Instance | BindingFlags.NonPublic,
                     null,
                     new[] { typeof(byte), typeof(byte[]), typeof(Action) },
                     null);
+
+                _reliablePacketsField = typeof(UdpConnection).GetField(
+                    "reliableDataPacketsSent",
+                    BindingFlags.Instance | BindingFlags.NonPublic);
             }
             catch (Exception ex)
             {
@@ -73,7 +94,7 @@ namespace Fmpostor.Server.Net.Hazel
 
             _resolved = true;
 
-            if (_reliableSend != null)
+            if (Available)
             {
                 logger.LogInformation("[Latency] 真实往返时间探针已启用: 面板延迟可以显示 50ms 以下的真实数值。");
             }
@@ -83,33 +104,46 @@ namespace Fmpostor.Server.Net.Hazel
             }
         }
 
-        public static bool Available => _resolved && _reliableSend != null;
+        public static bool Available => _resolved && _reliableSend != null && _reliablePacketsField != null;
 
         /// <summary>
-        ///     取这个连接的真实往返时间(毫秒, 已平滑)。第一次查询会开始测量,
-        ///     还没有样本时返回 null(由调用方回退到其它来源)。
+        ///     取这个连接的真实往返时间(毫秒, 已平滑)。
+        ///     当 <paramref name="startIfMissing" /> 为 true 时按需启动探测; 为 false 时仅读取已有缓存, 不发包。
         /// </summary>
-        public static int? TryGetRttMs(Connection? connection)
+        public static int? TryGetRttMs(Connection? connection, bool startIfMissing = true)
         {
-            if (!Available || connection is not Impostor.Hazel.Udp.UdpConnection)
+            if (!Available || connection is not UdpConnection udp)
             {
                 return null;
             }
 
+            var now = Environment.TickCount64;
+
             if (!States.TryGetValue(connection, out var state))
             {
-                state = new RttState();
+                if (!startIfMissing)
+                {
+                    return null;
+                }
+
+                state = new RttState { LastQueriedAt = now };
                 if (States.TryAdd(connection, state))
                 {
-                    _ = MeasureLoopAsync(connection, state);
+                    StartLoopIfNeeded(udp, state);
                 }
 
                 return null;
             }
 
+            if (startIfMissing)
+            {
+                Volatile.Write(ref state.LastQueriedAt, now);
+                StartLoopIfNeeded(udp, state);
+            }
+
             lock (state)
             {
-                if (state.Smoothed < 0 || Environment.TickCount64 - state.UpdatedAt > StaleAfterMs)
+                if (state.Smoothed < 0 || now - state.UpdatedAt > StaleAfterMs)
                 {
                     return null;
                 }
@@ -118,11 +152,25 @@ namespace Fmpostor.Server.Net.Hazel
             }
         }
 
-        private static async Task MeasureLoopAsync(Connection connection, RttState state)
+        private static void StartLoopIfNeeded(UdpConnection connection, RttState state)
+        {
+            if (connection.State != ConnectionState.Connected)
+            {
+                return;
+            }
+
+            if (Interlocked.CompareExchange(ref state.Running, 1, 0) == 0)
+            {
+                _ = MeasureLoopAsync(connection, state);
+            }
+        }
+
+        private static async Task MeasureLoopAsync(UdpConnection connection, RttState state)
         {
             try
             {
-                while (connection.State == ConnectionState.Connected)
+                while (connection.State == ConnectionState.Connected
+                    && Environment.TickCount64 - Volatile.Read(ref state.LastQueriedAt) <= IdleStopAfterMs)
                 {
                     await SendProbeAsync(connection, state);
                     await Task.Delay(IntervalMs);
@@ -132,15 +180,22 @@ namespace Fmpostor.Server.Net.Hazel
             {
                 _logger?.LogDebug(ex, "[Latency] RTT measurement loop ended.");
             }
+            finally
+            {
+                Volatile.Write(ref state.Running, 0);
+            }
         }
 
-        private static async Task SendProbeAsync(Connection connection, RttState state)
+        private static async Task SendProbeAsync(UdpConnection connection, RttState state)
         {
             var stopwatch = Stopwatch.StartNew();
+            var acked = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             void OnAcknowledged()
             {
                 var rtt = stopwatch.Elapsed.TotalMilliseconds;
+                acked.TrySetResult(true);
+
                 if (rtt < 0 || rtt > 10_000)
                 {
                     return;
@@ -153,18 +208,63 @@ namespace Fmpostor.Server.Net.Hazel
                 }
             }
 
+            Action callback = OnAcknowledged;
+
             try
             {
                 // 与网络库自己的保活包相同: [Ping][可靠编号 2 字节], 没有正文。
-                if (_reliableSend!.Invoke(connection, new object[] { PingSendOption, Array.Empty<byte>(), (Action)OnAcknowledged }) is ValueTask pending)
+                if (_reliableSend!.Invoke(connection, new object[] { PingSendOption, Array.Empty<byte>(), callback }) is ValueTask pending)
                 {
                     await pending;
+                }
+
+                var disconnectTimeout = connection.DisconnectTimeout;
+                var timeoutMs = disconnectTimeout > 0
+                    ? Math.Clamp(disconnectTimeout / 2, MinProbeTimeoutMs, MaxProbeTimeoutMs)
+                    : MaxProbeTimeoutMs;
+
+                if (!acked.Task.IsCompleted)
+                {
+                    await Task.WhenAny(acked.Task, Task.Delay(timeoutMs));
+                }
+
+                if (!acked.Task.IsCompleted)
+                {
+                    CancelUnackedProbe(connection, callback);
                 }
             }
             catch
             {
-                // 连接正在断开等情况: 本轮没有样本即可。
+                // 连接正在断开等情况: 清理可能残留的探针包即可。
+                CancelUnackedProbe(connection, callback);
             }
+        }
+
+        /// <summary>
+        ///     如果探针包在超时窗口内没有收到确认, 将其从 Hazel 的 reliableDataPacketsSent 原子摘除并回收,
+        ///     保证 RTT 探针永远不会成为 Hazel 5 秒超时断连的诱因。
+        /// </summary>
+        internal static bool CancelUnackedProbe(UdpConnection connection, Action callback)
+        {
+            if (_reliablePacketsField?.GetValue(connection) is not ConcurrentDictionary<ushort, UdpConnection.Packet> sentPackets)
+            {
+                return false;
+            }
+
+            foreach (var kvp in sentPackets)
+            {
+                if (ReferenceEquals(kvp.Value.AckCallback, callback))
+                {
+                    if (sentPackets.TryRemove(new KeyValuePair<ushort, UdpConnection.Packet>(kvp.Key, kvp.Value)))
+                    {
+                        kvp.Value.AckCallback = null;
+                        kvp.Value.Recycle();
+                        return true;
+                    }
+                }
+            }
+
+            return false;
         }
     }
 }

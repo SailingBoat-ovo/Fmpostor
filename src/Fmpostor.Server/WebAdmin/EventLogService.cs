@@ -837,7 +837,8 @@ public sealed class EventLogService : IEventListener, IDisposable
 
         try
         {
-            snapshot.PingMs = _tracker.ConnectionPing(p);
+            // 后台事件快照只读取已有延迟缓存, 不主动启动 Hazel RTT 探测循环。
+            snapshot.PingMs = _tracker.ConnectionPing(p, startProbe: false);
         }
         catch
         {

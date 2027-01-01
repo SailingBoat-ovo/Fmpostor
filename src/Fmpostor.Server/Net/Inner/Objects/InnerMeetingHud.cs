@@ -28,6 +28,7 @@ namespace Fmpostor.Server.Net.Inner.Objects
         private readonly IEventManager _eventManager;
 
         private readonly CancellationTokenSource _timerToken;
+        private int _completed;
 
         [AllowNull]
         private PlayerVoteArea[] _playerStates;
@@ -53,16 +54,30 @@ namespace Fmpostor.Server.Net.Inner.Objects
                     }
                     else
                     {
-                        throw new NotImplementedException();
+                        return;
                     }
-                }
-                catch (TaskCanceledException)
-                {
-                    return;
-                }
 
-                await HandleVotingCompleteAsync();
+                    await HandleVotingCompleteAsync();
+                }
+                catch (OperationCanceledException)
+                {
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogDebug(ex, "Exception caught in InnerMeetingHud timer.");
+                }
             });
+        }
+
+        internal void CancelTimer()
+        {
+            try
+            {
+                _timerToken.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
         }
 
         public InnerPlayerInfo? Reporter { get; private set; }
@@ -135,6 +150,7 @@ namespace Fmpostor.Server.Net.Inner.Objects
                     }
 
                     Rpc22Close.Deserialize(reader);
+                    CancelTimer();
                     break;
                 }
 
@@ -150,6 +166,9 @@ namespace Fmpostor.Server.Net.Inner.Objects
                     {
                         messageReader.Dispose();
                     }
+
+                    // 房主已正式宣布投票结果, 立即取消服务端兜底计时器, 避免对局结束或房毁后仍触发迟到投票事件。
+                    CancelTimer();
 
                     // This would be a nice place to implement an anti cheat.
                     // But for whatever reason host sends VotingComplete before sending his vote.
@@ -213,8 +232,19 @@ namespace Fmpostor.Server.Net.Inner.Objects
         {
             if (playerState.DidVote && !playerState.IsDead)
             {
-                var player = playerState.TargetPlayer.Controller!;
-                await _eventManager.CallAsync(new PlayerVotedEvent(Game, Game.GetClientPlayer(player!.OwnerId)!, player, playerState.VoteType!.Value, playerState.VotedFor));
+                var player = playerState.TargetPlayer.Controller;
+                if (player == null)
+                {
+                    return;
+                }
+
+                var clientPlayer = Game.GetClientPlayer(player.OwnerId);
+                if (clientPlayer == null)
+                {
+                    return;
+                }
+
+                await _eventManager.CallAsync(new PlayerVotedEvent(Game, clientPlayer, player, playerState.VoteType!.Value, playerState.VotedFor));
             }
         }
 
@@ -305,7 +335,17 @@ namespace Fmpostor.Server.Net.Inner.Objects
 
         private async ValueTask HandleVotingCompleteAsync()
         {
-            _timerToken.Cancel();
+            if (Interlocked.Exchange(ref _completed, 1) != 0)
+            {
+                return;
+            }
+
+            CancelTimer();
+
+            if (Game.GameState is GameStates.Ended or GameStates.Destroyed || _playerStates == null)
+            {
+                return;
+            }
 
             // 服务端自己统计出"投票结束": 会议闸门从这一刻开始计缓冲期。
             Game.NoteMeetingClosed("服务端统计投票结束", this);
@@ -326,7 +366,11 @@ namespace Fmpostor.Server.Net.Inner.Objects
             if (exiled != null && exiled.PlayerInfo != null)
             {
                 exiled.PlayerInfo.LastDeathReason = DeathReason.Exile;
-                await _eventManager.CallAsync(new PlayerExileEvent(Game, Game.GetClientPlayer(exiled!.OwnerId)!, exiled));
+                var exiledClientPlayer = Game.GetClientPlayer(exiled.OwnerId);
+                if (exiledClientPlayer != null)
+                {
+                    await _eventManager.CallAsync(new PlayerExileEvent(Game, exiledClientPlayer, exiled));
+                }
             }
 
             await _eventManager.CallAsync(new MeetingEndedEvent(Game, this, exiled, tie));

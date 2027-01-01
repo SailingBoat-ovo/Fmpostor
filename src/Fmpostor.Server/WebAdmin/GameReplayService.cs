@@ -142,6 +142,11 @@ public class GameReplayService : IEventListener
             return;
         }
 
+        if (e.ClientPlayer?.Client == null)
+        {
+            return;
+        }
+
         var voter = e.ClientPlayer.Character?.PlayerInfo?.PlayerName ?? e.ClientPlayer.Client.Name;
         var target = e.VotedFor?.PlayerInfo?.PlayerName ?? (e.VoteType == VoteType.Skipped ? "跳过" : "弃票");
         replay.Events.Add(new ReplayEventEntry
@@ -161,6 +166,11 @@ public class GameReplayService : IEventListener
         }
 
         if (!_active.TryGetValue(e.Game.Code, out var replay))
+        {
+            return;
+        }
+
+        if (e.ClientPlayer?.Client == null)
         {
             return;
         }

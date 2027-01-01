@@ -338,8 +338,12 @@ public class GameEventHandler : IEventListener
                 // 一言: 全服共用的当前一句(定时刷新), 按概率换成自定义一言。不在这里联网。
                 var quote = _hitokoto.Pick();
 
-                // 等待期间玩家可能已经离开, 或者身体已经换了 —— 那就不发。
-                if (clientPlayer.Character != control || clientPlayer.Game != game)
+                // 等待期间玩家可能已经离开、断开连接、对局状态变化或身体已经换了 —— 那就不发。
+                if (clientPlayer.Character != control
+                    || clientPlayer.Game != game
+                    || clientPlayer.Client.Player != clientPlayer
+                    || clientPlayer.Client.Connection?.IsConnected != true
+                    || game.GameState != GameStates.NotStarted)
                 {
                     return;
                 }
@@ -1014,6 +1018,11 @@ public class GameEventHandler : IEventListener
     [EventListener]
     public void OnPlayerExile(IPlayerExileEvent e)
     {
+        if (e.ClientPlayer?.Client == null)
+        {
+            return;
+        }
+
         var name = e.ClientPlayer.Character?.PlayerInfo?.PlayerName ?? e.ClientPlayer.Client.Name;
         var fc = e.ClientPlayer.Client.FriendCode;
         _playerLogs.Add("exile", name, fc ?? "", e.ClientPlayer.Client.Puid ?? "", e.Game.Code.Code, "Ejected");
@@ -1027,6 +1036,11 @@ public class GameEventHandler : IEventListener
     [EventListener]
     public void OnPlayerCompletedTask(IPlayerCompletedTaskEvent e)
     {
+        if (e.ClientPlayer?.Client == null)
+        {
+            return;
+        }
+
         var name = e.ClientPlayer.Character?.PlayerInfo?.PlayerName ?? e.ClientPlayer.Client.Name;
         var fc = e.ClientPlayer.Client.FriendCode;
         _playerLogs.Add("task", name, fc ?? "", e.ClientPlayer.Client.Puid ?? "", e.Game.Code.Code, null);
@@ -1040,6 +1054,11 @@ public class GameEventHandler : IEventListener
     [EventListener]
     public void OnPlayerVoted(IPlayerVotedEvent e)
     {
+        if (e.ClientPlayer?.Client == null)
+        {
+            return;
+        }
+
         var name = e.ClientPlayer.Character?.PlayerInfo?.PlayerName ?? e.ClientPlayer.Client.Name;
         var target = e.VotedFor?.PlayerInfo?.PlayerName ?? (e.VoteType == VoteType.Skipped ? "skipped" : e.VoteType.ToString());
         _playerLogs.Add("vote", name, e.ClientPlayer.Client.FriendCode ?? "", e.ClientPlayer.Client.Puid ?? "", e.Game.Code.Code, $"Voted: {target}");

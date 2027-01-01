@@ -51,7 +51,8 @@ namespace Fmpostor.Server.Net.State
 
         private void NoteMeetingHudSpawned(InnerMeetingHud meetingHud)
         {
-            _currentMeetingHud = meetingHud;
+            var previousMeeting = Interlocked.Exchange(ref _currentMeetingHud, meetingHud);
+            previousMeeting?.CancelTimer();
             _meetingHudAlive = true;
             Interlocked.Exchange(ref _meetingOpenedAtTicks, DateTimeOffset.UtcNow.UtcTicks);
             Interlocked.Exchange(ref _hostZeroSinceTicks, 0);
@@ -275,9 +276,12 @@ namespace Fmpostor.Server.Net.State
             return MeetingStaleAfter;
         }
 
-        /// <summary>新一局开始 / 对局结束时调用。</summary>
+        /// <summary>新一局开始 / 对局结束 / 房间销毁时调用。</summary>
         private void ResetMeetingWindow()
         {
+            var previousMeeting = Interlocked.Exchange(ref _currentMeetingHud, null);
+            previousMeeting?.CancelTimer();
+
             _meetingHudAlive = false;
             Interlocked.Exchange(ref _meetingOpenedAtTicks, 0);
             Interlocked.Exchange(ref _meetingClosedAtTicks, 0);

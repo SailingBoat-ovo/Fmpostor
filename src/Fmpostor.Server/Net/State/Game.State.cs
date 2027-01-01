@@ -100,6 +100,8 @@ namespace Fmpostor.Server.Net.State
                 return false;
             }
 
+            player.DisposeSpawnTimeout();
+
             _logger.LogInformation("{0} - Player {1} ({2}) has left.", Code, player.Client.Name, playerId);
 
             if (GameState == GameStates.Starting || GameState == GameStates.Started || GameState == GameStates.NotStarted)
@@ -132,6 +134,7 @@ namespace Fmpostor.Server.Net.State
             if (_players.IsEmpty || Host == null)
             {
                 GameState = GameStates.Destroyed;
+                ResetMeetingWindow();
 
                 // Remove instance reference.
                 await _gameManager.RemoveAsync(Code);
