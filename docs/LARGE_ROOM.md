@@ -1,5 +1,7 @@
 # 百人房 / 超大房间支持说明 / Large Room (16–127 Players) Guide
 
+![Introducing Fmpostor Max830.0 — 100 Player Lobbies](images/fmpostor-max830-banner.jpg)
+
 [中文](#中文) · [English](#english)
 
 ---

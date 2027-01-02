@@ -1,5 +1,7 @@
 # Fmpostor
 
+![Introducing Fmpostor Max830.0 — 100 Player Lobbies](docs/images/fmpostor-max830-banner.jpg)
+
 [中文](#中文) · [English](#english)
 
 ---
