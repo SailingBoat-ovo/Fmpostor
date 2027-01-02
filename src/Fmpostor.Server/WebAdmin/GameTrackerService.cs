@@ -18,6 +18,7 @@ public class GameInfo
     public string Code { get; set; } = "";
     public string DisplayName { get; set; } = "";
     public int PlayerCount { get; set; }
+    public int MaxPlayers { get; set; }
     public string GameState { get; set; } = "";
     public bool IsPublic { get; set; }
 
@@ -148,6 +149,45 @@ public class GameTrackerService
         return changed;
     }
 
+    /// <summary>
+    ///     Updates MaxPlayers on one or more lobby (NotStarted) rooms and syncs settings to all players.
+    /// </summary>
+    public async Task<(List<string> Changed, List<string> Skipped)> SetMaxPlayersAsync(IEnumerable<string> codes, int maxPlayers, int maxCap)
+    {
+        var changed = new List<string>();
+        var skipped = new List<string>();
+
+        if (maxPlayers < 5 || maxPlayers > maxCap)
+        {
+            return (changed, skipped);
+        }
+
+        foreach (var game in FindGames(codes))
+        {
+            if (game.GameState != GameStates.NotStarted || game.PlayerCount > maxPlayers)
+            {
+                skipped.Add(game.Code.Code);
+                continue;
+            }
+
+            var previous = game.Options.MaxPlayers;
+            try
+            {
+                game.Options.MaxPlayers = (byte)maxPlayers;
+                await game.SyncSettingsAsync();
+                changed.Add(game.Code.Code);
+            }
+            catch (Exception ex)
+            {
+                game.Options.MaxPlayers = previous;
+                _logger.LogWarning(ex, "[WebAdmin] Failed to set MaxPlayers of {Code} to {Max}.", game.Code.Code, maxPlayers);
+                skipped.Add(game.Code.Code);
+            }
+        }
+
+        return (changed, skipped);
+    }
+
     /// <summary>Turns the rooms' QQ group broadcast on or off, like the host's #m on / #m off.</summary>
     public List<string> SetBroadcast(IEnumerable<string> codes, bool enabled)
     {
@@ -173,6 +213,7 @@ public class GameTrackerService
             Code = g.Code.Code,
             DisplayName = g.DisplayName ?? "Unknown",
             PlayerCount = g.PlayerCount,
+            MaxPlayers = g.Options.MaxPlayers,
             GameState = g.GameState.ToString(),
             IsPublic = g.IsPublic,
             Broadcast = RoomMonitorService.IsBroadcastEnabled(g),

@@ -12,7 +12,7 @@
 > **好友代码依靠网关获取。** 玩家进服时，服务端要用玩家的令牌向 Innersloth 官方接口查询好友代码。Fmpostor 默认通过公共网关 `http://backend.playerinfo.impwm.fcaugame.cn` 查询。
 > 公共网关可能限流、需要密钥或暂时不可用 —— **如果你的服务器取不到好友代码（显示占位符），请自己搭建网关**：网关程序已开源，源码和搭建教程见 👉 **[InnerslothGateway/](InnerslothGateway/)**，搭好后在 `config.json` 的 `WebAdmin` 里填 `InnerslothApiBaseUrl`（网关地址）和 `InnerslothProxyKey`（网关密钥）即可。
 
-> 当前版本：**Max-821.4** · 支持 Among Us **19.1** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
+> 当前版本：**Max-830.0** · 支持 Among Us **19.1** · 完整更新日志见 [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ 核心优势
 
@@ -27,6 +27,8 @@
 - 🧩 **常用插件全部内置** — 欢迎语（含一言）、解散房间、房主转让、称号、自动开局、房间监控，无需另装
 - 📱 **手机竖屏面板** — 抽屉菜单 + 底部导航，表格自动变卡片
 - 📶 **真实延迟** — 面板延迟精确到个位毫秒（不再被钳在 50ms 以上）
+- 🛡️ **风控系统（错误码 C01）** — 管理后台可一键开启「同 IP 重复登录检查」，详见 👉 **[docs/RISK_CONTROL.md](docs/RISK_CONTROL.md)**
+- 🏟️ **百人房 / 超大房间支持（16~127 人）** — 内置 MTU 安全分片、Reactor V3 握手与 `Rpc255` 透传、大房间颜色/包体自适应，搭配 CrowdedMod 即可开百人房，详见 👉 **[docs/LARGE_ROOM.md](docs/LARGE_ROOM.md)**
 
 ### 🔌 断线重连（NOS）
 
@@ -148,11 +150,16 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 
 服务端支持 .NET 8 插件：监听开房、进房、聊天、开会、击杀等事件，调用服务端接口，读取自己的配置，添加 HTTP 接口。教程见 👉 **[docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)**，可运行的示例在 [samples/HelloPlugin](samples/HelloPlugin)。
 
-全部 HTTP 接口（状态查询、面板、AstrBot 桥接）见 👉 **[docs/API.md](docs/API.md)**。
+全部 HTTP 接口（状态查询、面板、AstrBot 桥接）见 👉 **[docs/API.md](docs/API.md)**；风控错误码（`C01`）见 👉 **[docs/RISK_CONTROL.md](docs/RISK_CONTROL.md)**；百人房部署说明见 👉 **[docs/LARGE_ROOM.md](docs/LARGE_ROOM.md)**。
 
 ### 📝 更新日志
 
-**Max-821.4-20270101**（最新）
+**Max-830.0-20270102**（最新）
+
+- 🛡️ 新增风控系统「同 IP 重复登录检查」（错误码 **`C01`**，管理面板「服务器选项」一键开关，默认关闭）：开启后同一公网 IP 不允许第二个在线玩家（不论账号）加入房间并提示 `C01`，自动兼容 IPv4-mapped IPv6、不误伤断线重连保槽，完整说明见 [docs/RISK_CONTROL.md](docs/RISK_CONTROL.md)
+- 🏟️ 新增百人房 / 超大房间（16~127 人）原生服务端支持：自动对 `JoinedGame` / `SyncServerObjects` / `QueryPlatformIds` 进行 MTU 安全分片、自动放宽大房间重复/扩展颜色与包体大小限制、内置 Reactor V3 握手响应与 `Rpc255` 透传及 `RequireOnAllClients` 校验、新增 `#impostors` 命令与面板大厅「改上限」功能，详见 [docs/LARGE_ROOM.md](docs/LARGE_ROOM.md)
+
+**Max-821.4-20270101**
 
 - 🔧 修复 H 系列主机模组（EHR / TONE / TOHE / TONX 等）开局与对局中掉线问题：修复 `PackedGameDataTo`（Tag 26）按定长 4 字节读取压缩房号导致 `IndexOutOfRangeException` 断连或整包丢弃的缺陷，并加固 `IsPacketAllowed` 与单子包异常跳过逻辑
 - 🛡️ 修复 RTT 探针在网络抖动时触发 `Reliable packet (size=3) was not ack'd` 超时断连：后台事件快照改为只读缓存不再主动启探测、面板无人查看 30 秒后自动停止、单次探针超时未确认前自动从可靠队列摘除回收
@@ -259,7 +266,7 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 > **Friend codes are fetched through a gateway.** When a player joins, the server uses their token to look up the friend code at the official Innersloth API. By default Fmpostor goes through the public gateway `http://backend.playerinfo.impwm.fcaugame.cn`.
 > The public gateway may be rate-limited, require a key or be temporarily down. **If your server can't get friend codes (placeholders are shown), host your own gateway**: it is open source, with source and a setup guide in 👉 **[InnerslothGateway/](InnerslothGateway/)**. Then set `InnerslothApiBaseUrl` (gateway address) and `InnerslothProxyKey` (gateway key) under `WebAdmin` in `config.json`.
 
-> Current version: **Max-821.4** · supports Among Us **19.1** · full changelog in [CHANGELOG.md](CHANGELOG.md)
+> Current version: **Max-830.0** · supports Among Us **19.1** · full changelog in [CHANGELOG.md](CHANGELOG.md)
 
 ### ✨ Highlights
 
@@ -269,7 +276,8 @@ dotnet publish src/Fmpostor.Server/Fmpostor.Server.csproj -c Release -r linux-x6
 - 🤖 **AI assistant**: ask about your data in plain language; Agent mode runs panel actions; in-game `#aichat`
 - 📼 **Match replays**: role assignment, kill chains and vote timelines are all archived
 - ⏰ **Scheduled tasks + AI**: send messages, clean data, or have the AI run jobs on a schedule
-- 🛡️ **Full audit trail**: reports, joins/leaves, chat and IP footprints are logged; ban in one click
+- 🛡️ **Full audit trail**: reports, joins/leaves, chat and IP footprints are logged; ban in one click; optional duplicate-IP risk control (**`C01`**) documented in 👉 **[docs/RISK_CONTROL.md](docs/RISK_CONTROL.md)**
+- 🏟️ **Large rooms (16–127 players)**: built-in MTU-safe `JoinedGame`/sync chunking, Reactor V3 handshake & `Rpc255` pass-through, and large-room color/packet-size relaxation for **CrowdedMod** lobbies — see 👉 **[docs/LARGE_ROOM.md](docs/LARGE_ROOM.md)**
 - 📣 **QQ group integration** (through AstrBot, which connects to the official QQ bot directly): `#在线状态` room list, `#m` / `/cdj send` room reports, `#会话ID` session lookup; every group command is customisable and messages are laid out in QQ Markdown; companion plugin 👉 [astrbot_plugin_fmpostor](https://github.com/SailingBoat-ovo/astrbot_plugin_fmpostor)
 - 🧩 **Common plugins built in**: welcome messages (with Hitokoto quotes), close room, host transfer, titles, auto start and room monitor, with no extra installs
 - 📱 **Phone-friendly panel**: slide-out menu and bottom navigation; tables turn into cards
@@ -378,11 +386,16 @@ Reverse-proxy port 443 to the server's port 22023 with Nginx or Caddy; see the u
 
 The server loads .NET 8 plugins: listen to rooms being created, players joining, chat, meetings, kills and more, call the server API, read your own configuration and add HTTP endpoints. Guide: 👉 **[docs/PLUGIN_DEVELOPMENT.md](docs/PLUGIN_DEVELOPMENT.md)**; a working example is in [samples/HelloPlugin](samples/HelloPlugin).
 
-Every HTTP endpoint (status, panel, AstrBot bridge) is documented in 👉 **[docs/API.md](docs/API.md)**.
+Every HTTP endpoint (status, panel, AstrBot bridge) is documented in 👉 **[docs/API.md](docs/API.md)**. Risk control error codes (`C01`) are in 👉 **[docs/RISK_CONTROL.md](docs/RISK_CONTROL.md)**, and 16–127 player large-room setup is in 👉 **[docs/LARGE_ROOM.md](docs/LARGE_ROOM.md)**.
 
 ### 📝 Changelog
 
-**Max-821.4-20270101** (latest)
+**Max-830.0-20270102** (latest)
+
+- 🛡️ Added Risk Control duplicate-IP join blocking (error code **`C01`**, toggleable in WebAdmin Server Options, off by default): blocks a second concurrent player from the same IP regardless of account while ignoring reconnect grace slots and normalizing IPv4-mapped IPv6 — see [docs/RISK_CONTROL.md](docs/RISK_CONTROL.md)
+- 🏟️ Added native 16–127 player large-room ("100-player room") server support: MTU-safe `JoinedGame` / `SyncServerObjects` / `QueryPlatformIds` chunking, automatic large-room color & packet-size relaxation, built-in Reactor V3 handshake reply + `Rpc255` pass-through + optional `RequireOnAllClients` mod validation, `#impostors` chat command, and WebAdmin room max-player controls — see [docs/LARGE_ROOM.md](docs/LARGE_ROOM.md)
+
+**Max-821.4-20270101**
 
 - 🔧 Fixed H-series host-only mod (EHR / TONE / TOHE / TONX) disconnects: fixed `PackedGameDataTo` (Tag 26) reading packed v2 game codes as fixed 4-byte integers (which crashed `IntToGameNameV2` or dropped entire packed batches), hardened `IsPacketAllowed`, and skipped single missing-target submessages without aborting the batch
 - 🛡️ Fixed `HazelRttProbe` causing `Reliable packet (size=3) was not ack'd` timeout disconnects: background event snapshots now read cached ping passively, active probing auto-stops after 30s of panel inactivity, and unacked probe packets are atomically removed and recycled well before Hazel's 5s disconnect timeout

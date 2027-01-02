@@ -820,6 +820,8 @@ namespace Fmpostor.Server.Net.Inner.Objects
             return true;
         }
 
+        private bool AllowLargeRoomColors => Game.Options.MaxPlayers > 15 || Game.PlayerCount >= ColorsCount;
+
         private async ValueTask<bool> HandleCheckColor(ClientPlayer sender, ColorType color)
         {
             if (Game.GameState == GameStates.Started)
@@ -830,7 +832,7 @@ namespace Fmpostor.Server.Net.Inner.Objects
                 }
             }
 
-            if ((byte)color >= ColorsCount)
+            if ((byte)color >= ColorsCount && !AllowLargeRoomColors)
             {
                 if (await sender.Client.ReportCheatAsync(RpcCalls.CheckColor, CheatCategory.ProtocolExtension, "Client sent unknown color"))
                 {
@@ -853,7 +855,9 @@ namespace Fmpostor.Server.Net.Inner.Objects
                 }
             }
 
-            if ((byte)color >= ColorsCount)
+            var allowLargeRoomColors = AllowLargeRoomColors;
+
+            if ((byte)color >= ColorsCount && !allowLargeRoomColors)
             {
                 if (await sender.Client.ReportCheatAsync(RpcCalls.SetColor, CheatCategory.ProtocolExtension, "Client sent unknown color"))
                 {
@@ -861,7 +865,15 @@ namespace Fmpostor.Server.Net.Inner.Objects
                 }
             }
 
-            if (sender.IsOwner(this))
+            if (allowLargeRoomColors)
+            {
+                // 百人房 / 超过 18 人时原版色板必然复用, 允许重复颜色与扩展颜色, 只消费请求队列防止堆积。
+                if (!sender.IsOwner(this) && RequestedColorId.Any())
+                {
+                    RequestedColorId.Dequeue();
+                }
+            }
+            else if (sender.IsOwner(this))
             {
                 if (Game.IsColorUsed(color, this))
                 {

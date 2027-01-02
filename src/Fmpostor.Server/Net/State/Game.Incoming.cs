@@ -246,16 +246,13 @@ namespace Fmpostor.Server.Net.State
             }
 
             sender.InitializeSpawnTimeout();
+            sender.Limbo = LimboStates.NotLimbo;
+
+            await SendJoinedGameMessagesAsync(sender);
 
             using (var message = MessageWriter.Get(MessageType.Reliable))
             {
-                WriteJoinedGameMessage(message, false, sender);
-                WriteAlterGameMessage(message, false, IsPublic);
-
-                sender.Limbo = LimboStates.NotLimbo;
-
-                await SendToAsync(message, sender.Client.Id);
-                await BroadcastJoinMessage(message, true, sender);
+                await BroadcastJoinMessage(message, false, sender);
             }
         }
 

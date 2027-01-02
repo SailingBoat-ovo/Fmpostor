@@ -41,7 +41,19 @@ namespace Fmpostor.Server.Net.Inner
 
         public virtual async ValueTask<bool> HandleRpcAsync(ClientPlayer sender, ClientPlayer? target, RpcCalls call, IMessageReader reader)
         {
-            return await HandleCustomRpcAsync(sender, target, call, reader) ?? await UnregisteredCall(call, sender);
+            var customResult = await HandleCustomRpcAsync(sender, target, call, reader);
+            if (customResult.HasValue)
+            {
+                return customResult.Value;
+            }
+
+            // Reactor custom RPC (id=255, e.g. CrowdedMod SetColorRpc): pass through for Reactor clients.
+            if ((byte)call == byte.MaxValue && sender.Client.Items.ContainsKey("ReactorMods"))
+            {
+                return true;
+            }
+
+            return await UnregisteredCall(call, sender);
         }
 
         protected async ValueTask<bool?> HandleCustomRpcAsync(ClientPlayer sender, ClientPlayer? target, RpcCalls call, IMessageReader reader)

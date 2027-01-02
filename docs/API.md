@@ -42,7 +42,7 @@
 ```json
 {
   "online": true,
-  "version": "Max-821.4-20270101",
+  "version": "Max-830.0-20270102",
   "now": 1796521379,
   "startedAt": 1796440000,
   "uptimeSeconds": 81379,
@@ -91,7 +91,7 @@
 
 #### `GET /webadmin/api/ping` · `GET /webadmin/api/version`
 
-`{"success":true,"message":"pong","time":"..."}` 与 `{"version":"Max-821.4-20270101"}`。
+`{"success":true,"message":"pong","time":"..."}` 与 `{"version":"Max-830.0-20270102"}`。
 
 ### 3. 游戏客户端接口
 
@@ -141,9 +141,10 @@
 | GET | `/api/stats` | 登录 | | 房间数、在线人数 |
 | GET | `/api/dashboard` | 登录 | | 数据大屏的全部统计 |
 | GET | `/api/players` | 登录 | | 在线玩家**数组**：`clientId`、`playerName`、`ipAddress`、`friendCode`、`fid`、`productUserId`、`gameCode`、`isHost`、`isConnected`、`pingMs`、`deltaPort`（专属端口，0 = 没有）、`serverPort`（实际连接的服务器端口）、`remotePort`（玩家端源端口）、`platform`、`gameVersion`、`mods` |
-| GET | `/api/games` | 登录 | | 房间**数组**：房间号、人数、状态、房主、`isPublic`（是否公开）、`broadcast`（QQ 广播开关） |
+| GET | `/api/games` | 登录 | | 房间**数组**：房间号、人数、`maxPlayers`、状态、房主、`isPublic`（是否公开）、`broadcast`（QQ 广播开关） |
 | POST | `/api/games/visibility` | 管理员 | `gameCodes[]`（或 `gameCode`）、`isPublic` | 把房间设为公开 / 私密，与房主在大厅里切换相同；返回 `changed[]`（实际改动的房号） |
 | POST | `/api/games/broadcast` | 管理员 | `gameCodes[]`（或 `gameCode`）、`enabled` | 房间的 QQ 广播开关，与房主的 `#m on` / `#m off` 相同；返回 `changed[]` |
+| POST | `/api/games/max-players` | 管理员 | `gameCodes[]`（或 `gameCode`）、`maxPlayers` | 修改大厅房间最大人数上限（5~服务端配置上限，最高 127），与 `#maxplayers` 相同 |
 | POST | `/api/kick` | 管理员 | `clientId`、`reason` | 踢出玩家 |
 | POST | `/api/kick/batch` | 管理员 | `clientIds[]`、`gameCodes[]`、`reason` | 批量踢出玩家，或踢出整个房间的所有人 |
 | POST | `/api/ban` | 管理员 | `clientId` | 封禁在线玩家（按好友码、PUID、FID、IP） |
@@ -192,6 +193,8 @@
 |---|---|---|---|---|
 | GET / POST | `/api/settings/delta-ports` | 登录 / 管理员 | `enabled`、`start`、`end` | 多端口分配。GET 还返回端口池使用情况：`listenPort`、`total`、`available`、`unusablePorts`、`leases[]`（`port`、`puid`、`playerName`、`rooms`、`connections`、`allocatedAt`）、`onMainPort`、`onDeltaPort` |
 | GET / POST | `/api/settings/features` | 登录 / 管理员 | `replaysEnabled`、`maxReplays`、`footprintsEnabled`、`roomCleanupEnabled`、`roomCleanupTtlMinutes` | 功能开关 |
+| GET / POST | `/api/settings/risk-control` | 登录 / 管理员 | `blockDuplicateIp` | 风控系统开关：开启后拦截同 IP 第二个在线玩家加入并提示错误码 `C01`（详见 [RISK_CONTROL.md](RISK_CONTROL.md)） |
+| GET / POST | `/api/settings/large-room` | 登录 / 管理员 | `enabled`、`maxPlayersLimit`、`packetSizeLimit`、`reactorHandshakeEnabled`、`enforceRequiredMods` | 百人房 / 超大房间设置（详见 [LARGE_ROOM.md](LARGE_ROOM.md)） |
 | GET | `/api/codes` | 登录 | | 自定义房间码池 |
 | POST | `/api/codes/add` · `/api/codes/remove` | 管理员 | `code` | 添加 / 删除房间码 |
 | POST | `/api/codes/settings` | 管理员 | `enabled` | 开关房间码池 |
@@ -372,7 +375,7 @@ Plain text saying the server is running, with its version.
 
 #### `GET /webadmin/api/ping` · `GET /webadmin/api/version`
 
-`{"success":true,"message":"pong","time":"..."}` and `{"version":"Max-821.4-20270101"}`.
+`{"success":true,"message":"pong","time":"..."}` and `{"version":"Max-830.0-20270102"}`.
 
 ### 3. Game client endpoints
 
@@ -422,9 +425,10 @@ All paths below start with `/webadmin`. In "Parameters", `?x` is a query paramet
 | GET | `/api/stats` | login | | room and player counts |
 | GET | `/api/dashboard` | login | | every dashboard statistic |
 | GET | `/api/players` | login | | **array** of online players: `clientId`, `playerName`, `ipAddress`, `friendCode`, `fid`, `productUserId`, `gameCode`, `isHost`, `isConnected`, `pingMs`, `deltaPort` (dedicated port, 0 = none), `serverPort` (server port actually used), `remotePort` (player's source port), `platform`, `gameVersion`, `mods` |
-| GET | `/api/games` | login | | **array** of rooms: code, players, state, host, `isPublic`, `broadcast` (QQ broadcast switch) |
+| GET | `/api/games` | login | | **array** of rooms: code, players, `maxPlayers`, state, host, `isPublic`, `broadcast` (QQ broadcast switch) |
 | POST | `/api/games/visibility` | admin | `gameCodes[]` (or `gameCode`), `isPublic` | make rooms public / private, like the host's lobby switch; returns `changed[]` (codes actually changed) |
 | POST | `/api/games/broadcast` | admin | `gameCodes[]` (or `gameCode`), `enabled` | the rooms' QQ broadcast switch, like the host's `#m on` / `#m off`; returns `changed[]` |
+| POST | `/api/games/max-players` | admin | `gameCodes[]` (or `gameCode`), `maxPlayers` | update waiting room max players (5..server cap, up to 127), like `#maxplayers` |
 | POST | `/api/kick` | admin | `clientId`, `reason` | kick a player |
 | POST | `/api/kick/batch` | admin | `clientIds[]`, `gameCodes[]`, `reason` | kick several players, or everyone in whole rooms |
 | POST | `/api/ban` | admin | `clientId` | ban an online player (friend code, PUID, FID, IP) |
@@ -473,6 +477,8 @@ All paths below start with `/webadmin`. In "Parameters", `?x` is a query paramet
 |---|---|---|---|---|
 | GET / POST | `/api/settings/delta-ports` | login / admin | `enabled`, `start`, `end` | delta ports. GET also returns pool usage: `listenPort`, `total`, `available`, `unusablePorts`, `leases[]` (`port`, `puid`, `playerName`, `rooms`, `connections`, `allocatedAt`), `onMainPort`, `onDeltaPort` |
 | GET / POST | `/api/settings/features` | login / admin | `replaysEnabled`, `maxReplays`, `footprintsEnabled`, `roomCleanupEnabled`, `roomCleanupTtlMinutes` | feature toggles |
+| GET / POST | `/api/settings/risk-control` | login / admin | `blockDuplicateIp` | risk control toggle: blocks a second concurrent player from the same IP with error code `C01` (see [RISK_CONTROL.md](RISK_CONTROL.md)) |
+| GET / POST | `/api/settings/large-room` | login / admin | `enabled`, `maxPlayersLimit`, `packetSizeLimit`, `reactorHandshakeEnabled`, `enforceRequiredMods` | large room (16–127 players) settings (see [LARGE_ROOM.md](LARGE_ROOM.md)) |
 | GET | `/api/codes` | login | | custom room code pool |
 | POST | `/api/codes/add` · `/api/codes/remove` | admin | `code` | add / remove a code |
 | POST | `/api/codes/settings` | admin | `enabled` | switch the pool on or off |

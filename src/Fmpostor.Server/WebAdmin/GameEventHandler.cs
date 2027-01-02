@@ -41,6 +41,7 @@ public class GameEventHandler : IEventListener
     private readonly RoomTransferService _roomTransferService;
     private readonly BroadcastService _broadcast;
     private readonly AdminStatsService _adminStats;
+    private readonly RiskControlService _riskControl;
 
     // Per-player limiter for /aichat (5 requests / minute).
     private static readonly FixedWindowRateLimiter _aiChatLimiter = new(5, TimeSpan.FromMinutes(1));
@@ -66,6 +67,7 @@ public class GameEventHandler : IEventListener
         HelpCmd + "#nexthost" + HelpEnd + "  转让房主",
         HelpCmd + "#d 原因" + HelpEnd + "  解散房间",
         HelpCmd + "#maxplayers 数" + HelpEnd + "  人数上限",
+        HelpCmd + "#impostors 数" + HelpEnd + "  内鬼数量",
         HelpCmd + "#auto help" + HelpEnd + "  满人开局",
         "",
         "<color=#81C784>房主 · QQ 群</color>",
@@ -122,9 +124,11 @@ public class GameEventHandler : IEventListener
         AdminStatsService adminStats,
         HitokotoService hitokoto,
         RoomInfoCommandService roomInfo,
-        EventLogService eventLog)
+        EventLogService eventLog,
+        RiskControlService riskControl)
     {
         _eventLog = eventLog;
+        _riskControl = riskControl;
         _hitokoto = hitokoto;
         _roomInfo = roomInfo;
         _logger = logger;
@@ -159,9 +163,10 @@ public class GameEventHandler : IEventListener
     }
 
     [EventListener]
-    public void OnClientConnected(IClientConnectedEvent e)
+    public async ValueTask OnClientConnected(IClientConnectedEvent e)
     {
         _reactorMods.AttachToClient(e.Client);
+        await _reactorMods.SendHandshakeResponseAsync(e.Client);
     }
 
     // ========== Game lifecycle ==========
@@ -287,6 +292,40 @@ public class GameEventHandler : IEventListener
             _eventLog.LogJoinRefused(e.Game, player, reason);
             _playerLogs.Add("ban", playerName, client.FriendCode ?? "", puid ?? "", e.Game.Code.Code, "Blocked banned: " + reason);
             e.JoinResult = GameJoinResult.CreateCustomError($"You are banned from this server. Reason: {reason}");
+            return;
+        }
+
+        // 风控系统 C01: 同 IP 重复登录检查(在管理后台开关, 默认关闭)。
+        var duplicateIp = _riskControl.CheckDuplicateIpJoin(client);
+        if (duplicateIp != null)
+        {
+            _logger.LogWarning(
+                "[RiskControl][{ErrorCode}] Blocked duplicate IP join: {PlayerName} (ClientId={ClientId}, IP={Ip}) -> {TargetGame}; existing online player: {ExistingName} (ClientId={ExistingId}, Game={ExistingGame}).",
+                RiskControlService.ErrorCodeDuplicateIp,
+                playerName,
+                client.Id,
+                duplicateIp.Ip,
+                e.Game.Code.Code,
+                duplicateIp.ExistingPlayerName,
+                duplicateIp.ExistingClientId,
+                duplicateIp.ExistingGameCode);
+            _eventLog.LogJoinRefused(e.Game, player, $"RiskControl {RiskControlService.ErrorCodeDuplicateIp}: duplicate IP {duplicateIp.Ip} (online: {duplicateIp.ExistingPlayerName} @ {duplicateIp.ExistingGameCode})");
+            _playerLogs.Add("risk", playerName, client.FriendCode ?? "", puid ?? "", e.Game.Code.Code, $"[{RiskControlService.ErrorCodeDuplicateIp}] 拦截同IP重复加入 (同IP在线: {duplicateIp.ExistingPlayerName} @ {duplicateIp.ExistingGameCode})");
+            e.JoinResult = GameJoinResult.CreateCustomError(RiskControlService.DuplicateIpJoinBlockedMessage);
+            return;
+        }
+
+        // Reactor RequireOnAllClients 模组一致性校验(兼容 CrowdedMod 等百人房模组, 避免原版客户端误进崩溃)。
+        if (!_reactorMods.ValidateJoinMods(client, e.Game.Host?.Client, out var modMismatch))
+        {
+            _logger.LogInformation(
+                "[ReactorMods] Blocked {PlayerName} from joining {Code}: {Reason}",
+                playerName,
+                e.Game.Code.Code,
+                modMismatch?.Replace('\n', ' '));
+            _eventLog.LogJoinRefused(e.Game, player, modMismatch ?? "Required mod mismatch");
+            e.JoinResult = GameJoinResult.CreateCustomError(modMismatch ?? "Required mod mismatch.");
+            return;
         }
     }
 

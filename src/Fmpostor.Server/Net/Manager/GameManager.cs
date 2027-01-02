@@ -15,6 +15,7 @@ using Fmpostor.Api.Net;
 using Fmpostor.Api.Net.Manager;
 using Fmpostor.Server.Events;
 using Fmpostor.Server.Net.State;
+using Fmpostor.Server.WebAdmin;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -31,6 +32,7 @@ namespace Fmpostor.Server.Net.Manager
         private readonly IEventManager _eventManager;
         private readonly IGameCodeFactory _gameCodeFactory;
         private readonly ICompatibilityManager _compatibilityManager;
+        private readonly WebAdminSettingsService _settingsService;
         private readonly ConcurrentDictionary<IClient, Game?> _gamesCreatedBy;
 
         public GameManager(
@@ -40,7 +42,8 @@ namespace Fmpostor.Server.Net.Manager
             IEventManager eventManager,
             IGameCodeFactory gameCodeFactory,
             IOptions<CompatibilityConfig> compatibilityConfig,
-            ICompatibilityManager compatibilityManager)
+            ICompatibilityManager compatibilityManager,
+            WebAdminSettingsService settingsService)
         {
             _logger = logger;
             _serviceProvider = serviceProvider;
@@ -50,6 +53,7 @@ namespace Fmpostor.Server.Net.Manager
             _games = new ConcurrentDictionary<int, Game>();
             _compatibilityConfig = compatibilityConfig.Value;
             _compatibilityManager = compatibilityManager;
+            _settingsService = settingsService;
             _gamesCreatedBy = new ConcurrentDictionary<IClient, Game?>();
         }
 
@@ -101,6 +105,17 @@ namespace Fmpostor.Server.Net.Manager
                 return null;
             }
 
+            var maxPlayersCap = _settingsService.GetEffectiveMaxPlayersCap();
+            if (options.MaxPlayers > maxPlayersCap)
+            {
+                _logger.LogInformation(
+                    "[LargeRoom] Clamped requested MaxPlayers {Requested} -> {Cap} for {Name}.",
+                    options.MaxPlayers,
+                    maxPlayersCap,
+                    owner?.Name ?? "server");
+                options.MaxPlayers = (byte)maxPlayersCap;
+            }
+
             var (success, game) = await TryCreateAsync(options, filterOptions, owner, modGuid, @event.GameCode);
 
             for (var i = 0; i < 10 && !success; i++)
@@ -116,6 +131,16 @@ namespace Fmpostor.Server.Net.Manager
             if (!success || game == null)
             {
                 throw new FmpostorException("Could not create new game"); // TODO: Fix generic exception.
+            }
+
+            if (options.MaxPlayers > 15)
+            {
+                _logger.LogInformation(
+                    "[LargeRoom] Created large room {Code} (MaxPlayers={Max}, Impostors={Imp}) by {Name}.",
+                    game.Code.Code,
+                    options.MaxPlayers,
+                    options.NumImpostors,
+                    owner?.Name ?? "server");
             }
 
             return game;

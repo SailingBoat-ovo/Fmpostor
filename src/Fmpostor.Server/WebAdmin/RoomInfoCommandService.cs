@@ -24,16 +24,17 @@ namespace Fmpostor.Server.WebAdmin;
 public sealed class RoomInfoCommandService
 {
     private const int MinMaxPlayers = 5;
-    private const int MaxMaxPlayers = 127;
     private const int ChunkLength = 500;
     private const string Divider = "■■■■■■■■";
 
     private readonly GameTrackerService _tracker;
+    private readonly WebAdminSettingsService _settings;
     private readonly ILogger<RoomInfoCommandService> _logger;
 
-    public RoomInfoCommandService(GameTrackerService tracker, ILogger<RoomInfoCommandService> logger)
+    public RoomInfoCommandService(GameTrackerService tracker, WebAdminSettingsService settings, ILogger<RoomInfoCommandService> logger)
     {
         _tracker = tracker;
+        _settings = settings;
         _logger = logger;
     }
 
@@ -62,6 +63,13 @@ public sealed class RoomInfoCommandService
             case "max":
                 e.IsCancelled = true;
                 await SetMaxPlayersAsync(e, parts.Length > 1 ? parts[1] : null);
+                return true;
+
+            case "impostors":
+            case "impostor":
+            case "imp":
+                e.IsCancelled = true;
+                await SetImpostorsAsync(e, parts.Length > 1 ? parts[1] : null);
                 return true;
 
             default:
@@ -146,10 +154,14 @@ public sealed class RoomInfoCommandService
         }
 
         var game = e.Game;
+        var maxCap = _settings.GetEffectiveMaxPlayersCap();
 
-        if (!int.TryParse(argument, out var value) || value < MinMaxPlayers || value > MaxMaxPlayers)
+        if (!int.TryParse(argument, out var value) || value < MinMaxPlayers || value > maxCap)
         {
-            await me.SendChatToPlayerAsync($"用法：#maxplayers <人数>（{MinMaxPlayers}~{MaxMaxPlayers}）", me);
+            var hint = maxCap > 15
+                ? $"用法：#maxplayers <人数>（{MinMaxPlayers}~{maxCap}，当前已启用百人房/超大房间模式）"
+                : $"用法：#maxplayers <人数>（{MinMaxPlayers}~{maxCap}；如需百人房请在管理后台开启）";
+            await me.SendChatToPlayerAsync(hint, me);
             return;
         }
 
@@ -176,13 +188,59 @@ public sealed class RoomInfoCommandService
         {
             game.Options.MaxPlayers = (byte)value;
             await game.SyncSettingsAsync();
-            await me.SendChatToPlayerAsync($"最大人数已设置为 {value}。", me);
+            var suffix = value > 15 ? "（客户端需安装 CrowdedMod 等支持 15+ 人的模组才能正常进入与开会）" : string.Empty;
+            await me.SendChatToPlayerAsync($"最大人数已设置为 {value}。{suffix}", me);
             _logger.LogInformation("[RoomInfo] Host {Name} set max players of {Code} to {Max}.", e.ClientPlayer.Client.Name, game.Code.Code, value);
         }
         catch (Exception ex)
         {
             game.Options.MaxPlayers = previous;
             _logger.LogWarning(ex, "[RoomInfo] Failed to set max players of {Code} to {Max}.", game.Code.Code, value);
+            await me.SendChatToPlayerAsync("修改失败：房间设置还没准备好，请稍后再试。", me);
+        }
+    }
+
+    private async ValueTask SetImpostorsAsync(IPlayerChatEvent e, string? argument)
+    {
+        var me = e.ClientPlayer.Character;
+        if (me == null)
+        {
+            return;
+        }
+
+        var game = e.Game;
+        var maxImp = Math.Max(1, game.Options.MaxPlayers / 2);
+
+        if (!int.TryParse(argument, out var value) || value < 1 || value > maxImp)
+        {
+            await me.SendChatToPlayerAsync($"用法：#impostors <数量>（1~{maxImp}）", me);
+            return;
+        }
+
+        if (!e.ClientPlayer.IsHost)
+        {
+            await me.SendChatToPlayerAsync("只有房主才能修改内鬼数量。", me);
+            return;
+        }
+
+        if (game.GameState != GameStates.NotStarted)
+        {
+            await me.SendChatToPlayerAsync("只能在大厅（未开局）时修改内鬼数量。", me);
+            return;
+        }
+
+        var previous = game.Options.NumImpostors;
+        try
+        {
+            game.Options.NumImpostors = value;
+            await game.SyncSettingsAsync();
+            await me.SendChatToPlayerAsync($"内鬼数量已设置为 {value}。", me);
+            _logger.LogInformation("[RoomInfo] Host {Name} set impostors of {Code} to {Imp}.", e.ClientPlayer.Client.Name, game.Code.Code, value);
+        }
+        catch (Exception ex)
+        {
+            game.Options.NumImpostors = previous;
+            _logger.LogWarning(ex, "[RoomInfo] Failed to set impostors of {Code} to {Imp}.", game.Code.Code, value);
             await me.SendChatToPlayerAsync("修改失败：房间设置还没准备好，请稍后再试。", me);
         }
     }

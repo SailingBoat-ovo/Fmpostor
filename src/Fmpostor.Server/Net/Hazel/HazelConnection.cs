@@ -4,6 +4,7 @@ using System.Threading.Tasks;
 using Fmpostor.Api;
 using Fmpostor.Api.Config;
 using Fmpostor.Api.Net;
+using Fmpostor.Server.WebAdmin;
 using Impostor.Hazel;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -14,11 +15,13 @@ namespace Fmpostor.Server.Net.Hazel
     {
         private readonly ILogger<HazelConnection> _logger;
         private readonly AntiCheatConfig _antiCheatConfig;
+        private readonly WebAdminSettingsService? _settingsService;
 
-        public HazelConnection(Connection innerConnection, ILogger<HazelConnection> logger, IOptions<AntiCheatConfig> antiCheatOptions)
+        public HazelConnection(Connection innerConnection, ILogger<HazelConnection> logger, IOptions<AntiCheatConfig> antiCheatOptions, WebAdminSettingsService? settingsService = null)
         {
             _logger = logger;
             _antiCheatConfig = antiCheatOptions.Value;
+            _settingsService = settingsService;
             InnerConnection = innerConnection;
             innerConnection.DataReceived = ConnectionOnDataReceived;
             innerConnection.Disconnected = ConnectionOnDisconnected;
@@ -114,8 +117,23 @@ namespace Fmpostor.Server.Net.Hazel
             }
 
             // Check raw message size against the configured limit.
-            // Innersloth requires full packet ≤ 1200 bytes (1168 bytes payload after 32 bytes IP+UDP headers).
-            if (e.Message.Length > _antiCheatConfig.PacketSizeLimit)
+            // Innersloth requires full packet ≤ 1200 bytes for standard <=15 rooms; for large rooms
+            // (MaxPlayers > 15, e.g. 100-player lobbies), MeetingHud / batched GameData packets naturally
+            // exceed 1203 bytes, so dynamically honor LargeRoomSettings.PacketSizeLimit.
+            var maxPacketSize = _antiCheatConfig.PacketSizeLimit;
+            if (Client.Player?.Game.Options.MaxPlayers > 15)
+            {
+                var largeRoom = _settingsService?.CurrentLargeRoom;
+                var largeLimit = largeRoom is { Enabled: true, PacketSizeLimit: > 0 }
+                    ? largeRoom.PacketSizeLimit
+                    : 16384;
+                if (largeLimit > maxPacketSize)
+                {
+                    maxPacketSize = largeLimit;
+                }
+            }
+
+            if (e.Message.Length > maxPacketSize)
             {
                 if (await Client.ReportCheatAsync(
                         new CheatContext("RootMessage"),

@@ -30,7 +30,7 @@ public sealed class HelloController : ControllerBase
             $"""
             Fmpostor AmongUs server is running normally.
             Thank you for your use and support!
-            Current version: Max-821.4-20270101
+            Current version: Max-830.0-20270102
             ============
             If you need server support, technical assistance, or would like to obtain the open-source address,
             please contact us via email: admin@fanchuanovo.cn

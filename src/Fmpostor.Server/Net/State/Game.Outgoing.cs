@@ -1,3 +1,4 @@
+using System;
 using System.Linq;
 using System.Threading.Tasks;
 using Fmpostor.Api.Innersloth;
@@ -12,6 +13,13 @@ namespace Fmpostor.Server.Net.State
 {
     internal partial class Game
     {
+        /// <summary>
+        ///     Safe reliable UDP payload size (bytes) kept well below IPv4/IPv6 MTU so
+        ///     100-player room join/sync packets are never fragmented or dropped.
+        /// </summary>
+        internal const int SafeUdpPayloadBytes = 950;
+
+        private const int SinglePacketJoinedGameLimit = 1150;
         public async ValueTask SendToAllAsync(IMessageWriter writer, LimboStates states = LimboStates.NotLimbo)
         {
             foreach (var connection in GetConnections(x => x.Limbo.HasFlag(states)))
@@ -108,6 +116,97 @@ namespace Fmpostor.Server.Net.State
             Message07JoinedGameS2C.Serialize(message, clear, Code, player.Client.Id, HostId, players);
         }
 
+        /// <summary>
+        ///     Sends JoinedGame + AlterGame to a joining player. In normal rooms (&lt;=15 players and under MTU)
+        ///     this stays a single packet; in large rooms (16..127 players) the host and initial slice go in
+        ///     JoinedGame and the remaining existing players follow in MTU-safe JoinGame chunks.
+        /// </summary>
+        internal async ValueTask SendJoinedGameMessagesAsync(ClientPlayer sender)
+        {
+            var otherPlayers = _players.Values
+                .Where(x => x != sender)
+                .OrderByDescending(x => x.Client.Id == HostId)
+                .Cast<IClientPlayer>()
+                .ToArray();
+
+            if (otherPlayers.Length <= 14)
+            {
+                using var single = MessageWriter.Get(MessageType.Reliable);
+                Message07JoinedGameS2C.Serialize(single, false, Code, sender.Client.Id, HostId, otherPlayers);
+                WriteAlterGameMessage(single, false, IsPublic);
+
+                if (single.Length <= SinglePacketJoinedGameLimit)
+                {
+                    await SendToAsync(single, sender.Client.Id);
+                    return;
+                }
+            }
+
+            var firstCount = 0;
+            if (otherPlayers.Length > 0)
+            {
+                using var probe = MessageWriter.Get(MessageType.Reliable);
+                for (var i = 0; i < otherPlayers.Length; i++)
+                {
+                    probe.Clear(MessageType.Reliable);
+                    var candidate = new IClientPlayer[i + 1];
+                    Array.Copy(otherPlayers, candidate, i + 1);
+                    Message07JoinedGameS2C.Serialize(probe, false, Code, sender.Client.Id, HostId, candidate);
+                    WriteAlterGameMessage(probe, false, IsPublic);
+
+                    if (probe.Length > SafeUdpPayloadBytes && i > 0)
+                    {
+                        break;
+                    }
+
+                    firstCount = i + 1;
+                    if (probe.Length >= SafeUdpPayloadBytes)
+                    {
+                        break;
+                    }
+                }
+            }
+
+            var firstBatch = firstCount == 0
+                ? Array.Empty<IClientPlayer>()
+                : otherPlayers.Take(firstCount).ToArray();
+
+            using (var joinedPacket = MessageWriter.Get(MessageType.Reliable))
+            {
+                Message07JoinedGameS2C.Serialize(joinedPacket, false, Code, sender.Client.Id, HostId, firstBatch);
+                WriteAlterGameMessage(joinedPacket, false, IsPublic);
+                await SendToAsync(joinedPacket, sender.Client.Id);
+            }
+
+            if (firstCount >= otherPlayers.Length)
+            {
+                return;
+            }
+
+            using var chunk = MessageWriter.Get(MessageType.Reliable);
+            using var singleJoin = MessageWriter.Get(MessageType.Reliable);
+
+            for (var i = firstCount; i < otherPlayers.Length; i++)
+            {
+                singleJoin.Clear(MessageType.Reliable);
+                Message01JoinGameS2C.SerializeJoin(singleJoin, false, Code, otherPlayers[i], HostId);
+                var entryBytes = singleJoin.Length - 3;
+
+                if (chunk.Length > 3 && chunk.Length + entryBytes > SafeUdpPayloadBytes)
+                {
+                    await SendToAsync(chunk, sender.Client.Id);
+                    chunk.Clear(MessageType.Reliable);
+                }
+
+                Message01JoinGameS2C.SerializeJoin(chunk, false, Code, otherPlayers[i], HostId);
+            }
+
+            if (chunk.Length > 3)
+            {
+                await SendToAsync(chunk, sender.Client.Id);
+            }
+        }
+
         private void WriteAlterGameMessage(IMessageWriter message, bool clear, bool isPublic)
         {
             Message10AlterGameS2C.Serialize(message, clear, Code, isPublic);
@@ -123,9 +222,8 @@ namespace Fmpostor.Server.Net.State
             Message12WaitForHostS2C.Serialize(message, clear, Code, player.Client.Id);
         }
 
-        private async ValueTask SendObjectSpawnAsync(InnerNetObject obj, int? targetClientId = null)
+        private async ValueTask WriteObjectSpawnPayloadAsync(IMessageWriter writer, InnerNetObject obj)
         {
-            using var writer = StartGameData(targetClientId);
             writer.StartMessage(GameDataTag.SpawnFlag);
             writer.WritePacked(SpawnableObjectIds[obj.GetType()]);
             writer.WritePacked(obj.OwnerId);
@@ -142,6 +240,12 @@ namespace Fmpostor.Server.Net.State
             }
 
             writer.EndMessage();
+        }
+
+        private async ValueTask SendObjectSpawnAsync(InnerNetObject obj, int? targetClientId = null)
+        {
+            using var writer = StartGameData(targetClientId);
+            await WriteObjectSpawnPayloadAsync(writer, obj);
             await FinishGameDataAsync(writer, targetClientId);
         }
 

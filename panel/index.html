@@ -954,7 +954,7 @@
 
         <!-- ===== 服务器选项 ===== -->
         <div id="tab-server" class="tab-content">
-          <div class="page-head"><h2>服务器选项</h2><div class="page-desc">网络端口、存储类功能与 QQ 群集成</div></div>
+          <div class="page-head"><h2>服务器选项</h2><div class="page-desc">网络端口、风控系统、百人房支持、存储类功能与 QQ 群集成</div></div>
           <div class="card">
             <div class="card-head"><h3>多端口分配（Delta 端口池）</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_settings.json">webadmin_settings.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveDeltaPorts()">保存全部</button></div>
             <div class="card-body">
@@ -977,6 +977,30 @@
                 <div class="form-group"><label>玩家足迹</label><select id="featureFootprints"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">记录玩家用过的名字、IP、平台等历史，在「玩家足迹」页查看。</div></div>
                 <div class="form-group"><label>空房自动清理</label><select id="featureCleanup"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">房间长时间没人操作时由服务器自动关闭。</div></div>
                 <div class="form-group"><label>空房保留（分钟）</label><input type="number" id="featureCleanupTtl" min="1" max="1440" value="10"><div class="hint">空房间保留多少分钟后关闭，范围 1~1440。</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>🛡️ 风控系统（重复登录检查）</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_settings.json">webadmin_settings.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveRiskControlSettings()">保存全部</button></div>
+            <div class="card-body">
+              <div class="card-note">开启「同 IP 重复登录检查」后，同一公网 IP 地址下只要已有在线玩家在房间内，无论是否使用不同账号，第二个玩家加入游戏时都会被拦截并收到提示：<code>[Fmpostor]风控系统 / 当前网络环境经风控系统检测后被禁止加入游戏，请更换网络环境重试 / 错误码：C01</code>。<br>⚠️ 注意：处于同一 Wi-Fi、寝室、校园网、网吧或共享 NAT 出口 IP 的多名玩家也会命中 <b>C01</b>，请按需开启（保存立即生效，不影响已进房玩家）。</div>
+              <div class="form-row">
+                <div class="form-group"><label>同 IP 重复登录检查（错误码 C01）</label><select id="riskBlockDuplicateIp"><option value="false">关闭</option><option value="true">开启</option></select><div class="hint">开启后同一 IP 不允许第二个在线玩家加入房间（断线重连保槽不计入冲突）。</div></div>
+              </div>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>🏟️ 百人房 / 超大房间支持（16~127 人）</h3><span class="file-tag" title="这张卡片的设置保存在服务端程序目录下的 webadmin_settings.json">webadmin_settings.json</span><div class="spacer"></div><button class="btn btn-primary btn-sm save-all" onclick="saveLargeRoomSettings()">保存全部</button></div>
+            <div class="card-body">
+              <div class="card-note">服务端内置大房间协议适配：自动分片 <code>JoinedGame</code> / <code>SyncServerObjects</code> / <code>QueryPlatformIds</code> 避免 UDP 超 MTU 丢包，自动在超过 15 人的房间放宽重复颜色与包体大小限制，并内置 Reactor V3 握手响应与 <code>Rpc255</code> 透传（原生兼容 <b>CrowdedMod</b> 等百人房模组）。<br>📌 客户端提示：原版客户端界面写死了 15 人与投票格布局，游玩百人房需所有客户端安装 <b>CrowdedMod</b>（或支持 15+ 人分页会议的模组）；游戏内房主可使用 <code>#maxplayers 100</code> 与 <code>#impostors 数量</code>，也建议开启上方 Delta 端口池并放行足够多的 UDP 端口。</div>
+              <div class="form-row">
+                <div class="form-group"><label>启用百人房支持</label><select id="largeRoomEnabled"><option value="true">开启</option><option value="false">关闭（限 15 人）</option></select><div class="hint">关闭后新建房间与 #maxplayers 均限制为最多 15 人。</div></div>
+                <div class="form-group"><label>单房最大人数上限</label><input type="number" id="largeRoomMaxPlayers" min="15" max="127" value="100"><div class="hint">范围 15~127（127 为 Among Us 协议有符号字节安全上限，默认 100）。</div></div>
+                <div class="form-group"><label>大房间包体上限（字节）</label><input type="number" id="largeRoomPacketLimit" min="1203" max="65535" value="16384"><div class="hint">仅对上限 &gt; 15 人的房间生效，防止百人会议包被反作弊误踢。</div></div>
+              </div>
+              <div class="form-row">
+                <div class="form-group"><label>Reactor 模组握手响应</label><select id="largeRoomReactorHandshake"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">向 Reactor V3 客户端回复 ModdedHandshakeS2C，消除握手弹窗并支持 CrowdedMod 换色 RPC。</div></div>
+                <div class="form-group"><label>校验必需客户端模组</label><select id="largeRoomEnforceMods"><option value="true">开启</option><option value="false">关闭</option></select><div class="hint">校验 RequireOnAllClients 模组（不影响 EHR/TONE 等房主模组），防止原版客户端误进百人房崩溃。</div></div>
               </div>
             </div>
           </div>

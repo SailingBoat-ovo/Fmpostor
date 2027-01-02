@@ -613,19 +613,32 @@ namespace Fmpostor.Server.Net
 
         /// <summary>
         ///     Triggered when the connected client requests the PlatformSpecificData.
+        ///     Chunks large rooms (15+ players) so individual UDP datagrams stay safely below MTU.
         /// </summary>
         /// <param name="code">
         ///     The GameCode of the game whose platform id's are checked.
         /// </param>
-        private ValueTask OnQueryPlatformIds(GameCode code)
+        private async ValueTask OnQueryPlatformIds(GameCode code)
         {
-            using var message = MessageWriter.Get(MessageType.Reliable);
+            var game = _gameManager.Find(code);
+            var list = game?.Players.Select(p => p.Client.PlatformSpecificData).ToList()
+                       ?? new System.Collections.Generic.List<PlatformSpecificData>();
 
-            var playerSpecificData = _gameManager.Find(code)?.Players.Select(p => p.Client.PlatformSpecificData) ?? Enumerable.Empty<PlatformSpecificData>();
+            const int chunkSize = 15;
+            if (list.Count <= chunkSize)
+            {
+                using var message = MessageWriter.Get(MessageType.Reliable);
+                Message22QueryPlatformIdsS2C.Serialize(message, code, list);
+                await Connection.SendAsync(message);
+                return;
+            }
 
-            Message22QueryPlatformIdsS2C.Serialize(message, code, playerSpecificData);
-
-            return Connection.SendAsync(message);
+            for (var i = 0; i < list.Count; i += chunkSize)
+            {
+                using var message = MessageWriter.Get(MessageType.Reliable);
+                Message22QueryPlatformIdsS2C.Serialize(message, code, list.Skip(i).Take(chunkSize));
+                await Connection.SendAsync(message);
+            }
         }
     }
 }

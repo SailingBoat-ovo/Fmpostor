@@ -1,6 +1,6 @@
 /* ============================================
    帆船 Impostor Server 管理面板 - App
-   Version: Max-821.4-20270101
+   Version: Max-830.0-20270102
    安全加固：esc() 属性安全化、Agent 操作确认与消毒、
    默认 HTTPS、密码强度、XSS 字段转义补全
    ============================================ */
@@ -311,7 +311,7 @@ function switchTab(name) {
   if (name === 'filter') { loadFilterSettings(); if (state.role === 'admin') loadFilterStats(); }
   if (name === 'titles') loadTitles();
   if (name === 'schedule') loadSchedule();
-  if (name === 'server') { loadDeltaPortSettings(); loadFeatureSettings(); loadMonitorSettings(); if (state.role === 'admin') loadBStats(); }
+  if (name === 'server') { loadDeltaPortSettings(); loadFeatureSettings(); loadRiskControlSettings(); loadLargeRoomSettings(); loadMonitorSettings(); if (state.role === 'admin') loadBStats(); }
 }
 
 // ===== 统计：违禁词触发 / QQ 群广播 =====
@@ -431,9 +431,13 @@ function renderGames(games) {
   tb.innerHTML = games.map(g => {
     const checked = state.selectedGames.has(g.code) ? 'checked' : '';
     const code = esc(g.code);
+    const maxP = g.maxPlayers || 15;
+    const maxBtn = g.gameState === 'NotStarted'
+      ? ' <button class="btn btn-ghost btn-xs admin-only" onclick="setGameMaxPlayers(' + jsq(g.code) + ',' + maxP + ')">改上限</button>'
+      : '';
     return '<tr><td><input type="checkbox" class="game-chk" value="' + code + '" ' + checked + ' onchange="toggleSelect(\'games\',' + jsq(g.code) + ')"></td>' +
       '<td><strong style="color:var(--accent)">' + code + '</strong></td><td>' + esc(g.displayName) + '</td>' +
-      '<td><span class="badge badge-blue">' + g.playerCount + '</span></td><td><span class="badge badge-orange">' + esc(g.gameState) + '</span></td>' +
+      '<td style="white-space:nowrap"><span class="badge badge-blue">' + g.playerCount + '/' + maxP + '</span>' + maxBtn + '</td><td><span class="badge badge-orange">' + esc(g.gameState) + '</span></td>' +
       '<td>' + esc(g.hostName) + '</td>' +
       '<td style="white-space:nowrap"><span class="badge ' + (g.isPublic ? 'badge-green' : 'badge-yellow') + '">' + (g.isPublic ? '公开' : '私密') + '</span> ' +
       '<button class="btn btn-ghost btn-xs admin-only" onclick="setGamePublic(' + jsq(g.code) + ',' + (!g.isPublic) + ')">' + (g.isPublic ? '设为私密' : '设为公开') + '</button></td>' +
@@ -457,6 +461,21 @@ async function setGameBroadcast(code, enabled) {
   if (!d) return;
   if (d.success) { toast(code + ' ' + t(enabled ? '已开启 QQ 广播' : '已关闭 QQ 广播'), 'success'); refreshAll(); }
   else toast(d.message || '操作失败', 'error');
+}
+
+// 修改大厅房间最大人数上限（与游戏内 #maxplayers 相同）。
+async function setGameMaxPlayers(code, currentMax) {
+  const raw = prompt('请输入房间 ' + code + ' 的最大人数上限（5~127，受「百人房支持」上限约束）：', String(currentMax || 15));
+  if (raw === null) return;
+  const val = parseInt(raw.trim(), 10);
+  if (Number.isNaN(val) || val < 5 || val > 127) {
+    toast('请输入 5~127 之间的整数', 'error');
+    return;
+  }
+  const d = await api('POST', '/api/games/max-players', { gameCodes: [code], maxPlayers: val });
+  if (!d) return;
+  if (d.success) { toast(code + ' 最大人数已改为 ' + val, 'success'); refreshAll(); }
+  else toast(d.message || '修改失败', 'error');
 }
 
 // ============== BATCH SELECTION ==============
@@ -1597,6 +1616,51 @@ async function saveFeatureSettings() {
     roomCleanupTtlMinutes: parseInt($('featureCleanupTtl').value) || 10,
   });
   if (d) toast(d.success ? '功能开关已保存' : d.message, d.success ? 'success' : 'error');
+}
+
+// ============== RISK CONTROL (C01) ==============
+async function loadRiskControlSettings() {
+  const el = $('riskBlockDuplicateIp');
+  if (!el) return;
+  const d = await api('GET', '/api/settings/risk-control');
+  if (!d || !d.success) return;
+  el.value = d.blockDuplicateIp ? 'true' : 'false';
+}
+
+async function saveRiskControlSettings() {
+  const d = await api('POST', '/api/settings/risk-control', {
+    blockDuplicateIp: $('riskBlockDuplicateIp').value === 'true',
+  });
+  if (d) toast(d.success ? '风控设置已保存（立即生效）' : d.message, d.success ? 'success' : 'error');
+}
+
+// ============== LARGE ROOM (100 PLAYERS) ==============
+async function loadLargeRoomSettings() {
+  const el = $('largeRoomEnabled');
+  if (!el) return;
+  const d = await api('GET', '/api/settings/large-room');
+  if (!d || !d.success) return;
+  $('largeRoomEnabled').value = d.enabled ? 'true' : 'false';
+  $('largeRoomMaxPlayers').value = d.maxPlayersLimit || 100;
+  $('largeRoomPacketLimit').value = d.packetSizeLimit || 16384;
+  $('largeRoomReactorHandshake').value = d.reactorHandshakeEnabled ? 'true' : 'false';
+  $('largeRoomEnforceMods').value = d.enforceRequiredMods ? 'true' : 'false';
+}
+
+async function saveLargeRoomSettings() {
+  const maxP = parseInt($('largeRoomMaxPlayers').value, 10);
+  const pkt = parseInt($('largeRoomPacketLimit').value, 10);
+  const d = await api('POST', '/api/settings/large-room', {
+    enabled: $('largeRoomEnabled').value === 'true',
+    maxPlayersLimit: Number.isNaN(maxP) ? 100 : Math.min(127, Math.max(15, maxP)),
+    packetSizeLimit: Number.isNaN(pkt) ? 16384 : Math.min(65535, Math.max(1203, pkt)),
+    reactorHandshakeEnabled: $('largeRoomReactorHandshake').value === 'true',
+    enforceRequiredMods: $('largeRoomEnforceMods').value === 'true',
+  });
+  if (d) {
+    toast(d.success ? '百人房设置已保存（立即生效）' : d.message, d.success ? 'success' : 'error');
+    if (d.success) loadLargeRoomSettings();
+  }
 }
 
 // ============== REPLAYS ==============

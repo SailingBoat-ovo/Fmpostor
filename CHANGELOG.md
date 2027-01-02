@@ -6,6 +6,25 @@
 
 ## 中文
 
+### Max-830.0-20270102
+
+上一版本：Max-821.4-20270101。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
+
+#### 🛡️ 风控系统：同 IP 重复登录检查（错误码 `C01`）
+
+- 管理面板「服务器选项 → 风控系统」新增**同 IP 重复登录检查**开关（保存在 `webadmin_settings.json`，默认关闭，保存立即生效，支持 `GET/POST /webadmin/api/settings/risk-control`）。
+- 开启后，只要全服任意未销毁房间内已有同一公网 IP 的在线玩家（自动统一 IPv4 与 `::ffff:x.x.x.x`），不论账号/PUID/好友码是否相同，第二个玩家加入游戏即被拦截并收到提示：`[Fmpostor]风控系统 / 当前网络环境经风控系统检测后被禁止加入游戏，请更换网络环境重试 / 错误码：C01`。
+- 断线重连保槽（`IsAwaitingReconnect`）与已断开连接不计入在线冲突；拦截记录同步写入控制台日志、事件日志与玩家日志（`risk`）。详细说明见 [docs/RISK_CONTROL.md](docs/RISK_CONTROL.md)。
+
+#### 🏟️ 百人房 / 超大房间原生支持（16 ~ 127 人）
+
+- **MTU 安全自动分片**：
+  - `JoinedGame`（Tag 7）在超过 14 名已有玩家或单包超安全阈值时自动将房主与首批玩家装入 `<= 950` 字节首包，其余玩家按 `<= 950` 字节分片通过 `JoinGame`（Tag 1）可靠包送达，避免百人进房超 MTU 丢包；≤ 15 人普通房间保持原单包格式。
+  - `SyncServerObjectsAsync` 合并批量下发 `GameDataTo`（`<= 950` 字节/包），`QueryPlatformIds` 超过 15 人自动按 15 条/包分片。
+- **大房间反作弊与颜色自适应**：人数上限 `> 15` 或人数 `>= 18` 时自动允许重复颜色与扩展色 ID，不再因 `ColorLimits` / `ProtocolExtension` 踢人；人数上限 `> 15` 时动态放宽 `PacketSizeLimit`（默认 `16384` 字节，无锁热路径读取），避免百人会议大包误踢。
+- **内置 Reactor V3 握手与 `Rpc255` 透传**：自动回复 `ModdedHandshakeS2C`、放行 Reactor 自定义 RPC 255（如 CrowdedMod `SetColorRpc`），并支持可选校验 `RequireOnAllClients` 必需客户端模组（不影响 EHR / TONE / TOHE 等房主单端模组）。
+- **命令与面板管理**：面板「服务器选项 → 百人房 / 超大房间支持」可开关及调整单房上限（15~127，默认 100）与各项开关；「游戏房间」页显示 `当前人数/上限` 并新增「改上限」管理员按钮（`POST /webadmin/api/games/max-players`）；游戏内房主支持 `#maxplayers <人数>` 与新增 `#impostors <数量>`（别名 `#imp`）。详见 [docs/LARGE_ROOM.md](docs/LARGE_ROOM.md)。
+
 ### Max-821.4-20270101
 
 上一版本：Max-821.3-20261227。可在面板「自动更新」一键升级。升级不会改动 config.json 和 webadmin_*.json。
@@ -449,6 +468,23 @@ CPU 型号和核心数、内存总量、系统版本、运行时长；实时 CPU
 ---
 
 ## English
+
+### Max-830.0-20270102
+
+Previous version: Max-821.4-20270101. Upgrade in one click from the panel's auto-update page. Upgrading never touches config.json or webadmin_*.json.
+
+#### 🛡️ Risk Control: duplicate-IP join blocking (error code `C01`)
+
+- Added a **Duplicate IP Check (`C01`)** toggle in WebAdmin (**Server Options → Risk Control**, persisted in `webadmin_settings.json`, off by default, takes effect immediately; API: `GET/POST /webadmin/api/settings/risk-control`).
+- When enabled, if any live connected player from the same IP (normalizing IPv4-mapped IPv6) is already in any active room on the server, a second player from that IP—regardless of account—is refused with error code `C01`.
+- Reserved reconnect slots and closed connections are ignored; every block is recorded in console logs, event logs, and player logs (`risk`). See [docs/RISK_CONTROL.md](docs/RISK_CONTROL.md).
+
+#### 🏟️ Native Large Room ("100-player room", 16–127 players) support
+
+- **MTU-safe chunking**: `JoinedGame` keeps the host and initial slice within `<= 950` bytes and delivers remaining existing players in `<= 950`-byte `JoinGame` reliable chunks (standard `<= 15`-player rooms remain single-packet); `SyncServerObjectsAsync` batches server-owned spawns into `<= 950`-byte `GameDataTo` packets; `QueryPlatformIds` chunks at 15 entries per packet.
+- **Large-room color & packet-size relaxation**: rooms with `MaxPlayers > 15` (or `>= 18` players) allow duplicate/extended colors without `ColorLimits`/`ProtocolExtension` kicks and dynamically raise `PacketSizeLimit` (default `16384` bytes, lock-free hot path).
+- **Built-in Reactor V3 handshake & `Rpc255` pass-through**: sends `ModdedHandshakeS2C`, passes through Reactor custom RPC `255` (e.g. CrowdedMod `SetColorRpc`), and optionally validates `RequireOnAllClients` mods on join without affecting host-only mods (EHR/TONE/TOHE).
+- **Controls & commands**: configurable via WebAdmin **Server Options → Large Room Support** (`GET/POST /webadmin/api/settings/large-room`), room-level max-player editor (`POST /webadmin/api/games/max-players`), and in-game `#maxplayers` / `#impostors` commands. See [docs/LARGE_ROOM.md](docs/LARGE_ROOM.md).
 
 ### Max-821.4-20270101
 

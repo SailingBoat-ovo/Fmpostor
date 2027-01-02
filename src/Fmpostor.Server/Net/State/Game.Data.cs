@@ -6,7 +6,9 @@ using System.Threading.Tasks;
 using Fmpostor.Api;
 using Fmpostor.Api.Innersloth;
 using Fmpostor.Api.Net.Inner;
+using Fmpostor.Api.Net.Messages;
 using Fmpostor.Api.Unity;
+using Impostor.Hazel;
 using Fmpostor.Server.Events.Meeting;
 using Fmpostor.Server.Events.Player;
 using Fmpostor.Server.Net.Inner;
@@ -570,13 +572,40 @@ namespace Fmpostor.Server.Net.State
 
         private async ValueTask SyncServerObjectsAsync(ClientPlayer sender)
         {
-            foreach (var obj in _allObjects.Values)
+            var serverObjects = _allObjects.Values.Where(obj => obj.OwnerId == ServerOwned).ToList();
+            if (serverObjects.Count == 0)
             {
-                if (obj.OwnerId == ServerOwned)
+                return;
+            }
+
+            using var batch = StartGameData(sender.Client.Id);
+            var batchHasObjects = false;
+
+            foreach (var obj in serverObjects)
+            {
+                _logger.LogTrace("Syncing {Type} {NetId}", obj.GetType(), obj.NetId);
+
+                using var single = MessageWriter.Get(MessageType.Reliable);
+                await WriteObjectSpawnPayloadAsync(single, obj);
+                var payloadSize = single.Length - 3;
+
+                if (batchHasObjects && batch.Length + payloadSize > SafeUdpPayloadBytes)
                 {
-                    _logger.LogTrace("Syncing {Type} {NetId}", obj.GetType(), obj.NetId);
-                    await SendObjectSpawnAsync(obj, sender.Client.Id);
+                    await FinishGameDataAsync(batch, sender.Client.Id);
+                    batch.Clear(MessageType.Reliable);
+                    batch.StartMessage(MessageFlags.GameDataTo);
+                    batch.Write(Code.Value);
+                    batch.WritePacked(sender.Client.Id);
+                    batchHasObjects = false;
                 }
+
+                await WriteObjectSpawnPayloadAsync(batch, obj);
+                batchHasObjects = true;
+            }
+
+            if (batchHasObjects)
+            {
+                await FinishGameDataAsync(batch, sender.Client.Id);
             }
         }
 

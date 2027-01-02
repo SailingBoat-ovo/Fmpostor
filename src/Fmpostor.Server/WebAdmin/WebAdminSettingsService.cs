@@ -49,12 +49,57 @@ public class RoomCleanupSettings
     public int TtlMinutes { get; set; } = 10;
 }
 
+public class RiskControlSettings
+{
+    /// <summary>
+    ///     When enabled, rejects a second concurrent player joining from the same IP address
+    ///     (regardless of account) with risk control error code C01.
+    ///     Defaults to false so shared Wi-Fi / campus / NAT networks are unaffected until enabled.
+    /// </summary>
+    public bool BlockDuplicateIp { get; set; } = false;
+}
+
+public class LargeRoomSettings
+{
+    /// <summary>
+    ///     Enables 15+ player ("100-player room") server support: MTU-safe JoinedGame/Sync chunking,
+    ///     relaxed color/packet-size checks in large rooms, Reactor V3 handshake &amp; Rpc255 pass-through,
+    ///     and extended #maxplayers / #impostors limits.
+    /// </summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>
+    ///     Maximum allowed MaxPlayers per room when large rooms are enabled (15..127, default 100).
+    ///     127 is the signed-byte safe ceiling of the Among Us protocol.
+    /// </summary>
+    public int MaxPlayersLimit { get; set; } = 100;
+
+    /// <summary>
+    ///     Effective UDP packet size limit (bytes) for rooms with MaxPlayers &gt; 15 (default 16384).
+    /// </summary>
+    public int PacketSizeLimit { get; set; } = 16384;
+
+    /// <summary>
+    ///     Replies to Reactor V3 modded handshakes (ModdedHandshakeS2C) and allows Reactor custom RPC 255
+    ///     (e.g. CrowdedMod SetColorRpc).
+    /// </summary>
+    public bool ReactorHandshakeEnabled { get; set; } = true;
+
+    /// <summary>
+    ///     Validates Reactor RequireOnAllClients mods on join so unmodded clients receive a clear prompt
+    ///     instead of crashing when entering a CrowdedMod / Reactor large room.
+    /// </summary>
+    public bool EnforceRequiredMods { get; set; } = true;
+}
+
 public class WebAdminSettings
 {
     public DeltaPortSettings DeltaPorts { get; set; } = new();
     public ReplaySettings Replays { get; set; } = new();
     public FootprintSettings Footprints { get; set; } = new();
     public RoomCleanupSettings RoomCleanup { get; set; } = new();
+    public RiskControlSettings RiskControl { get; set; } = new();
+    public LargeRoomSettings LargeRoom { get; set; } = new();
 }
 
 /// <summary>
@@ -68,6 +113,7 @@ public class WebAdminSettingsService
     private readonly ILogger<WebAdminSettingsService> _logger;
     private readonly object _lock = new();
     private WebAdminSettings _settings;
+    private volatile LargeRoomSettings _largeRoomSnapshot = new();
     private long _fileVersion = -1;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -122,12 +168,17 @@ public class WebAdminSettingsService
                     _settings.Replays = data.Replays ?? new ReplaySettings();
                     _settings.Footprints = data.Footprints ?? new FootprintSettings();
                     _settings.RoomCleanup = data.RoomCleanup ?? new RoomCleanupSettings();
+                    _settings.RiskControl = data.RiskControl ?? new RiskControlSettings();
+                    _settings.LargeRoom = NormalizeLargeRoom(data.LargeRoom ?? new LargeRoomSettings());
+                    RefreshLargeRoomSnapshot();
 
                     _fileVersion = GetFileVersion();
                     Save();
-                    _logger.LogInformation("[Settings] Loaded webadmin settings (DeltaPorts={DPe} {DS}-{DE}, Replays={Re}, Footprints={Fe}, RoomCleanup={RCe}).",
+                    _logger.LogInformation(
+                        "[Settings] Loaded webadmin settings (DeltaPorts={DPe} {DS}-{DE}, Replays={Re}, Footprints={Fe}, RoomCleanup={RCe}, BlockDuplicateIp={DupIp}, LargeRoom={LRe} max={LRm}).",
                         _settings.DeltaPorts.Enabled, _settings.DeltaPorts.Start, _settings.DeltaPorts.End,
-                        _settings.Replays.Enabled, _settings.Footprints.Enabled, _settings.RoomCleanup.Enabled);
+                        _settings.Replays.Enabled, _settings.Footprints.Enabled, _settings.RoomCleanup.Enabled,
+                        _settings.RiskControl.BlockDuplicateIp, _settings.LargeRoom.Enabled, _settings.LargeRoom.MaxPlayersLimit);
                 }
             }
             catch (Exception ex)
@@ -135,6 +186,40 @@ public class WebAdminSettingsService
                 _logger.LogWarning(ex, "[Settings] Failed to load {File}, using config defaults.", _filePath);
             }
         }
+    }
+
+    private static LargeRoomSettings NormalizeLargeRoom(LargeRoomSettings s)
+    {
+        s.MaxPlayersLimit = Math.Clamp(s.MaxPlayersLimit <= 0 ? 100 : s.MaxPlayersLimit, 15, 127);
+        s.PacketSizeLimit = Math.Clamp(s.PacketSizeLimit <= 0 ? 16384 : s.PacketSizeLimit, 1203, 65535);
+        return s;
+    }
+
+    private void RefreshLargeRoomSnapshot()
+    {
+        var lr = _settings.LargeRoom;
+        _largeRoomSnapshot = new LargeRoomSettings
+        {
+            Enabled = lr.Enabled,
+            MaxPlayersLimit = lr.MaxPlayersLimit,
+            PacketSizeLimit = lr.PacketSizeLimit,
+            ReactorHandshakeEnabled = lr.ReactorHandshakeEnabled,
+            EnforceRequiredMods = lr.EnforceRequiredMods,
+        };
+    }
+
+    /// <summary>
+    ///     Lock-free snapshot of large-room settings for hot-path packet checks (no disk I/O).
+    /// </summary>
+    public LargeRoomSettings CurrentLargeRoom => _largeRoomSnapshot;
+
+    /// <summary>
+    ///     Effective per-room MaxPlayers ceiling (15 when large-room mode is disabled, or 15..127 when enabled).
+    /// </summary>
+    public int GetEffectiveMaxPlayersCap()
+    {
+        var lr = GetLargeRoom();
+        return lr.Enabled ? Math.Clamp(lr.MaxPlayersLimit, 15, 127) : 15;
     }
 
     private static DeltaPortSettings Normalize(DeltaPortSettings s)
@@ -233,6 +318,112 @@ public class WebAdminSettingsService
             {
                 Enabled = _settings.RoomCleanup.Enabled,
                 TtlMinutes = _settings.RoomCleanup.TtlMinutes > 0 ? _settings.RoomCleanup.TtlMinutes : 10,
+            };
+        }
+    }
+
+    public RiskControlSettings GetRiskControl()
+    {
+        lock (_lock)
+        {
+            TryReload();
+            return new RiskControlSettings
+            {
+                BlockDuplicateIp = _settings.RiskControl.BlockDuplicateIp,
+            };
+        }
+    }
+
+    public RiskControlSettings UpdateRiskControl(bool? blockDuplicateIp)
+    {
+        lock (_lock)
+        {
+            TryReload();
+            if (blockDuplicateIp.HasValue)
+            {
+                _settings.RiskControl.BlockDuplicateIp = blockDuplicateIp.Value;
+            }
+
+            Save();
+            _logger.LogInformation("[Settings] Risk control updated: BlockDuplicateIp={Enabled}",
+                _settings.RiskControl.BlockDuplicateIp);
+            return new RiskControlSettings
+            {
+                BlockDuplicateIp = _settings.RiskControl.BlockDuplicateIp,
+            };
+        }
+    }
+
+    public LargeRoomSettings GetLargeRoom()
+    {
+        lock (_lock)
+        {
+            TryReload();
+            var lr = NormalizeLargeRoom(_settings.LargeRoom ?? new LargeRoomSettings());
+            _settings.LargeRoom = lr;
+            RefreshLargeRoomSnapshot();
+            return new LargeRoomSettings
+            {
+                Enabled = lr.Enabled,
+                MaxPlayersLimit = lr.MaxPlayersLimit,
+                PacketSizeLimit = lr.PacketSizeLimit,
+                ReactorHandshakeEnabled = lr.ReactorHandshakeEnabled,
+                EnforceRequiredMods = lr.EnforceRequiredMods,
+            };
+        }
+    }
+
+    public LargeRoomSettings UpdateLargeRoom(
+        bool? enabled = null,
+        int? maxPlayersLimit = null,
+        int? packetSizeLimit = null,
+        bool? reactorHandshakeEnabled = null,
+        bool? enforceRequiredMods = null)
+    {
+        lock (_lock)
+        {
+            TryReload();
+            var lr = _settings.LargeRoom ?? new LargeRoomSettings();
+
+            if (enabled.HasValue)
+            {
+                lr.Enabled = enabled.Value;
+            }
+
+            if (maxPlayersLimit.HasValue)
+            {
+                lr.MaxPlayersLimit = maxPlayersLimit.Value;
+            }
+
+            if (packetSizeLimit.HasValue)
+            {
+                lr.PacketSizeLimit = packetSizeLimit.Value;
+            }
+
+            if (reactorHandshakeEnabled.HasValue)
+            {
+                lr.ReactorHandshakeEnabled = reactorHandshakeEnabled.Value;
+            }
+
+            if (enforceRequiredMods.HasValue)
+            {
+                lr.EnforceRequiredMods = enforceRequiredMods.Value;
+            }
+
+            lr = NormalizeLargeRoom(lr);
+            _settings.LargeRoom = lr;
+            RefreshLargeRoomSnapshot();
+            Save();
+            _logger.LogInformation(
+                "[Settings] LargeRoom updated: Enabled={Enabled}, MaxPlayersLimit={Max}, PacketSizeLimit={Pkt}, ReactorHandshake={RH}, EnforceRequiredMods={ERM}",
+                lr.Enabled, lr.MaxPlayersLimit, lr.PacketSizeLimit, lr.ReactorHandshakeEnabled, lr.EnforceRequiredMods);
+            return new LargeRoomSettings
+            {
+                Enabled = lr.Enabled,
+                MaxPlayersLimit = lr.MaxPlayersLimit,
+                PacketSizeLimit = lr.PacketSizeLimit,
+                ReactorHandshakeEnabled = lr.ReactorHandshakeEnabled,
+                EnforceRequiredMods = lr.EnforceRequiredMods,
             };
         }
     }

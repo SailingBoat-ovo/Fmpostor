@@ -121,6 +121,12 @@ namespace Fmpostor.Server.Net.State
 
         internal GameNet GameNet { get; }
 
+        internal int GetEffectiveMaxPlayersCap()
+        {
+            var settings = _serviceProvider.GetService(typeof(WebAdminSettingsService)) as WebAdminSettingsService;
+            return settings?.GetEffectiveMaxPlayersCap() ?? 127;
+        }
+
         public bool TryGetPlayer(int id, [MaybeNullWhen(false)] out ClientPlayer player)
         {
             if (_players.TryGetValue(id, out var result))

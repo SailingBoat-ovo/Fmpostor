@@ -26,6 +26,13 @@ internal abstract class LogicOptions : GameLogicComponent
     public override async ValueTask DeserializeAsync(IMessageReader reader, bool initialState)
     {
         GameOptionsFactory.DeserializeInto(reader, _game.Options);
+
+        var cap = _game.GetEffectiveMaxPlayersCap();
+        if (_game.Options.MaxPlayers > cap)
+        {
+            _game.Options.MaxPlayers = (byte)cap;
+        }
+
         await _eventManager.CallAsync(new GameOptionsChangedEvent(
             _game,
             Api.Events.IGameOptionsChangedEvent.ChangeReason.Host

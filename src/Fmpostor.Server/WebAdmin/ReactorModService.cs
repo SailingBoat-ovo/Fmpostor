@@ -2,28 +2,36 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
 using Fmpostor.Api.Events.Client;
 using Fmpostor.Api.Net;
+using Impostor.Hazel;
 using Microsoft.Extensions.Logging;
 
 namespace Fmpostor.Server.WebAdmin;
 
 /// <summary>
 ///     Parses the Reactor mod-handshake payload that modded clients append after the
-///     normal Among Us handshake, and exposes the mod list per client.
-///     Protocol reference: https://github.com/NuclearPowered/Reactor.Empostor
+///     normal Among Us handshake, replies with ModdedHandshakeS2C for Reactor V3 clients
+///     (enabling CrowdedMod and other Reactor mods), and validates RequireOnAllClients mods.
+///     Protocol reference: https://github.com/NuclearPowered/Reactor.Impostor
 /// </summary>
 public sealed class ReactorModService
 {
     // "reactor" in ASCII (7 bytes), packed as upper 56 bits of a uint64 in little-endian.
     private const ulong ReactorMagic = 0x72656163746f72;
+    internal const int ReactorProtocolV3 = 2;
+    private const byte ReactorMessageFlagHandshake = 0;
 
     private readonly ILogger<ReactorModService> _logger;
+    private readonly WebAdminSettingsService? _settings;
     private readonly ConcurrentDictionary<IHazelConnection, (ReactorModInfo Info, DateTime Time)> _pending = new();
 
-    public ReactorModService(ILogger<ReactorModService> logger)
+    public ReactorModService(ILogger<ReactorModService> logger, WebAdminSettingsService? settings = null)
     {
         _logger = logger;
+        _settings = settings;
     }
 
     /// <summary>
@@ -49,12 +57,12 @@ public sealed class ReactorModService
             }
 
             var mods = Array.Empty<ClientMod>();
-            if (protocolVersion >= 2) // ReactorProtocolVersion.V3 = 2
+            if (protocolVersion >= ReactorProtocolV3) // ReactorProtocolVersion.V3 = 2
             {
                 mods = ReadModList(reader);
             }
 
-            var info = new ReactorModInfo($"v{protocolVersion}", mods);
+            var info = new ReactorModInfo($"v{protocolVersion}", protocolVersion, mods);
             _pending[e.Connection] = (info, DateTime.UtcNow);
 
             if (mods.Length > 0)
@@ -107,11 +115,119 @@ public sealed class ReactorModService
     }
 
     /// <summary>
+    ///     Sends Reactor V3 ModdedHandshakeS2C to clients that presented a Reactor handshake,
+    ///     preventing the "server doesn't support Reactor's modded handshake" warning and enabling
+    ///     CrowdedMod / Reactor custom RPCs.
+    /// </summary>
+    public async ValueTask SendHandshakeResponseAsync(IClient client)
+    {
+        if (client?.Connection == null || !client.Connection.IsConnected)
+        {
+            return;
+        }
+
+        var lr = _settings?.CurrentLargeRoom;
+        if (lr != null && !lr.ReactorHandshakeEnabled)
+        {
+            return;
+        }
+
+        if (!TryGetModInfo(client, out var info) || info.RawProtocolVersion != ReactorProtocolV3)
+        {
+            return;
+        }
+
+        using var writer = MessageWriter.Get(MessageType.Reliable);
+        SerializeModdedHandshakeS2C(writer, "Fmpostor", WebAdminController.PluginVersion, 0);
+        await client.Connection.SendAsync(writer);
+    }
+
+    internal static void SerializeModdedHandshakeS2C(IMessageWriter writer, string serverName, string serverVersion, int pluginCount)
+    {
+        writer.StartMessage(byte.MaxValue);
+        writer.Write(ReactorMessageFlagHandshake);
+        writer.Write(serverName);
+        writer.Write(serverVersion);
+        writer.WritePacked(pluginCount);
+        writer.EndMessage();
+    }
+
+    /// <summary>
+    ///     Validates Reactor RequireOnAllClients mods between a joining client and the room host.
+    ///     Host-only mods (RequiredOnAllClients == false, e.g. EHR/TONE/TOHE) are unaffected.
+    /// </summary>
+    public bool ValidateJoinMods(IClient joiningClient, IClient? hostClient, out string? errorMessage)
+    {
+        errorMessage = null;
+
+        if (joiningClient == null || hostClient == null || joiningClient.Id == hostClient.Id)
+        {
+            return true;
+        }
+
+        var lr = _settings?.CurrentLargeRoom;
+        if (lr != null && !lr.EnforceRequiredMods)
+        {
+            return true;
+        }
+
+        var hostMods = TryGetModInfo(hostClient, out var hInfo) ? hInfo.Mods : Array.Empty<ClientMod>();
+        var clientMods = TryGetModInfo(joiningClient, out var cInfo) ? cInfo.Mods : Array.Empty<ClientMod>();
+
+        var clientMissing = hostMods
+            .Where(m => m.RequiredOnAllClients && !clientMods.Any(c => c.Matches(m)))
+            .ToArray();
+        var hostMissing = clientMods
+            .Where(m => m.RequiredOnAllClients && !hostMods.Any(h => h.Matches(m)))
+            .ToArray();
+
+        if (clientMissing.Length == 0 && hostMissing.Length == 0)
+        {
+            return true;
+        }
+
+        var sb = new StringBuilder();
+        if (clientMissing.Length > 0)
+        {
+            var list = string.Join(", ", clientMissing.Select(m => m.FormatDisplay()));
+            sb.Append("当前房间需要安装以下客户端模组才能加入：\n").Append(list);
+            sb.Append("\nMissing required mod(s): ").Append(list);
+        }
+
+        if (hostMissing.Length > 0)
+        {
+            if (sb.Length > 0)
+            {
+                sb.Append('\n');
+            }
+
+            var list = string.Join(", ", hostMissing.Select(m => m.FormatDisplay()));
+            sb.Append("房主未安装以下必需模组：\n").Append(list);
+            sb.Append("\nHost is missing required mod(s): ").Append(list);
+        }
+
+        errorMessage = sb.ToString();
+        return false;
+    }
+
+    public static bool TryGetModInfo(IClient? client, out ReactorModInfo info)
+    {
+        if (client != null && client.Items.TryGetValue("ReactorMods", out var obj) && obj is ReactorModInfo found)
+        {
+            info = found;
+            return true;
+        }
+
+        info = null!;
+        return false;
+    }
+
+    /// <summary>
     ///     Formats the stored mod list as "id version" strings, or an empty list.
     /// </summary>
     public static List<string> FormatMods(IClient client)
     {
-        if (client == null || !client.Items.TryGetValue("ReactorMods", out var obj) || obj is not ReactorModInfo info)
+        if (!TryGetModInfo(client, out var info))
         {
             return new List<string>();
         }
@@ -225,14 +341,15 @@ public sealed class ReactorModService
             var version = reader.ReadString();
             var flags = reader.ReadUInt16();
             var requiredOnAll = (flags & 0x01) != 0;
+            string? displayName = null;
 
-            // When RequireOnAllClients flag is set, an extra name string follows.
+            // When RequireOnAllClients flag is set, an extra display name string follows.
             if (requiredOnAll && reader.Position < reader.Length)
             {
-                _ = reader.ReadString();
+                displayName = reader.ReadString();
             }
 
-            mods[i] = new ClientMod(id, version, requiredOnAll);
+            mods[i] = new ClientMod(id, version, requiredOnAll, displayName);
         }
 
         return mods;
@@ -285,23 +402,32 @@ public sealed class ReactorModService
 public sealed class ReactorModInfo
 {
     public ReactorModInfo(string protocolVersion, IReadOnlyList<ClientMod> mods)
+        : this(protocolVersion, 0, mods)
+    {
+    }
+
+    public ReactorModInfo(string protocolVersion, int rawProtocolVersion, IReadOnlyList<ClientMod> mods)
     {
         ProtocolVersion = protocolVersion;
+        RawProtocolVersion = rawProtocolVersion;
         Mods = mods;
     }
 
     public string ProtocolVersion { get; }
+
+    public int RawProtocolVersion { get; }
 
     public IReadOnlyList<ClientMod> Mods { get; }
 }
 
 public sealed class ClientMod
 {
-    public ClientMod(string id, string version, bool requiredOnAllClients)
+    public ClientMod(string id, string version, bool requiredOnAllClients, string? displayName = null)
     {
         Id = id;
         Version = version;
         RequiredOnAllClients = requiredOnAllClients;
+        DisplayName = displayName;
     }
 
     public string Id { get; }
@@ -309,4 +435,13 @@ public sealed class ClientMod
     public string Version { get; }
 
     public bool RequiredOnAllClients { get; }
+
+    public string? DisplayName { get; }
+
+    public bool Matches(ClientMod other)
+        => string.Equals(Id, other.Id, StringComparison.OrdinalIgnoreCase)
+           && string.Equals(Version, other.Version, StringComparison.OrdinalIgnoreCase);
+
+    public string FormatDisplay()
+        => $"{(string.IsNullOrWhiteSpace(DisplayName) ? Id : DisplayName)} ({Version})";
 }

@@ -214,6 +214,7 @@ namespace Fmpostor.Server
 
                     // Turbo500 new services
                     services.AddSingleton<WebAdminSettingsService>();
+                    services.AddSingleton<RiskControlService>();
                     services.AddSingleton<DeltaPortPoolService>();
                     services.AddSingleton<BadWordFilterService>();
                     services.AddSingleton<WelcomeService>();
@@ -418,7 +419,7 @@ namespace Fmpostor.Server
         }
 
         /// <summary>Current build version shown in the startup panel and the web panel.</summary>
-        private const string DisplayVersion = "Max-821.4-20270101";
+        private const string DisplayVersion = "Max-830.0-20270102";
 
         /// <summary>
         ///     Prints the startup panel.

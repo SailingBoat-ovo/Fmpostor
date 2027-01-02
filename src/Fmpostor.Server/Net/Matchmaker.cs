@@ -29,6 +29,7 @@ namespace Fmpostor.Server.Net
         private readonly DeltaPortPoolService _portPool;
         private readonly PlayerIdentityService _identityService;
         private readonly IOptions<AntiCheatConfig> _antiCheatOptions;
+        private readonly WebAdminSettingsService _settingsService;
         private UdpConnectionListener? _connection;
         private readonly ConcurrentDictionary<int, UdpConnectionListener> _deltaListeners = new();
         private IPEndPoint? _mainEndPoint;
@@ -41,7 +42,8 @@ namespace Fmpostor.Server.Net
             ILogger<Matchmaker> logger,
             DeltaPortPoolService portPool,
             PlayerIdentityService identityService,
-            IOptions<AntiCheatConfig> antiCheatOptions)
+            IOptions<AntiCheatConfig> antiCheatOptions,
+            WebAdminSettingsService settingsService)
         {
             _eventManager = eventManager;
             _clientManager = clientManager;
@@ -51,6 +53,7 @@ namespace Fmpostor.Server.Net
             _portPool = portPool;
             _identityService = identityService;
             _antiCheatOptions = antiCheatOptions;
+            _settingsService = settingsService;
 
             _portPool.OnPortReturned += OnPortReturned;
         }
@@ -211,7 +214,7 @@ namespace Fmpostor.Server.Net
                 return;
             }
 
-            var connection = new HazelConnection(e.Connection, _connectionLogger, _antiCheatOptions);
+            var connection = new HazelConnection(e.Connection, _connectionLogger, _antiCheatOptions, _settingsService);
 
             await _eventManager.CallAsync(new ClientConnectionEvent(connection, e.HandshakeData));
 

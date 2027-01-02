@@ -44,7 +44,7 @@ public class WebAdminController : ControllerBase
     private readonly UpdateService _update;
     private readonly ILogger<WebAdminController> _logger;
 
-    internal static readonly string PluginVersion = "Max-821.4-20270101";
+    internal static readonly string PluginVersion = "Max-830.0-20270102";
 
     public WebAdminController(
         GameTrackerService tracker,
@@ -328,6 +328,63 @@ public class WebAdminController : ControllerBase
         var changed = _tracker.SetBroadcast(codes, enabled);
         _logService.AddLog("game_broadcast", $"Broadcast {(enabled ? "on" : "off")}: {string.Join(", ", changed)}", GetClientIp());
         return Ok(new { success = true, message = $"Broadcast {(enabled ? "on" : "off")} for {changed.Count} room(s).", changed });
+    }
+
+    /// <summary>
+    /// POST /webadmin/api/games/max-players — {"gameCodes":["ABCDEF"],"maxPlayers":100}: updates lobby MaxPlayers up to server cap.
+    /// </summary>
+    [HttpPost("api/games/max-players")]
+    public async Task<IActionResult> SetGamesMaxPlayers([FromBody] JsonElement body)
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+            return Unauthorized(new { success = false, message = "Not authenticated." });
+        if (!_auth.IsAdmin(sessionUser))
+            return StatusCode(403, new { success = false, message = "Admin only." });
+
+        var codes = new List<string>();
+        if (body.ValueKind == JsonValueKind.Object)
+        {
+            if (body.TryGetProperty("gameCodes", out var list) && list.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in list.EnumerateArray())
+                {
+                    if (item.ValueKind == JsonValueKind.String && item.GetString() is { Length: > 0 and <= 8 } code)
+                        codes.Add(code);
+                }
+            }
+            else if (body.TryGetProperty("gameCode", out var one) && one.ValueKind == JsonValueKind.String && one.GetString() is { Length: > 0 and <= 8 } single)
+            {
+                codes.Add(single);
+            }
+        }
+
+        if (codes.Count == 0 || codes.Count > 500
+            || !body.TryGetProperty("maxPlayers", out var mpProp)
+            || !mpProp.TryGetInt32(out var maxPlayers))
+        {
+            return BadRequest(new { success = false, message = "gameCodes and maxPlayers required." });
+        }
+
+        var cap = _settingsService.GetEffectiveMaxPlayersCap();
+        if (maxPlayers < 5 || maxPlayers > cap)
+        {
+            return BadRequest(new { success = false, message = $"maxPlayers must be between 5 and {cap}." });
+        }
+
+        var (changed, skipped) = await _tracker.SetMaxPlayersAsync(codes, maxPlayers, cap);
+        _logService.AddLog("game_max_players", $"Set maxPlayers={maxPlayers}: {string.Join(", ", changed)}", GetClientIp());
+        return Ok(new
+        {
+            success = changed.Count > 0,
+            message = changed.Count > 0
+                ? $"Updated maxPlayers to {maxPlayers} for {changed.Count} room(s)."
+                : "No eligible lobby rooms updated (room may have already started or have more players than the requested limit).",
+            changed,
+            skipped,
+            maxPlayers,
+            cap,
+        });
     }
 
     /// <summary>Reads {"gameCodes":[…] or "gameCode":"…", "&lt;flag&gt;":true|false}.</summary>
@@ -2012,6 +2069,128 @@ public class WebAdminController : ControllerBase
         catch (Exception ex)
         {
             // Generic client response: exception details are logged, never echoed.
+            _logger.LogWarning(ex, "[WebAdmin] Request to {Path} failed.", Request.Path);
+            return BadRequest(new { success = false, message = "Invalid request: " + ex.GetType().Name + "." });
+        }
+    }
+
+    // ========== Risk Control API (C01 duplicate IP check) ==========
+
+    /// <summary>
+    /// GET /webadmin/api/settings/risk-control
+    /// </summary>
+    [HttpGet("api/settings/risk-control")]
+    public IActionResult GetRiskControlSettings()
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+            return Unauthorized(new { success = false, message = "Not authenticated." });
+
+        var rc = _settingsService.GetRiskControl();
+        return Ok(new
+        {
+            success = true,
+            blockDuplicateIp = rc.BlockDuplicateIp,
+            duplicateIpErrorCode = RiskControlService.ErrorCodeDuplicateIp,
+        });
+    }
+
+    /// <summary>
+    /// POST /webadmin/api/settings/risk-control
+    /// </summary>
+    [HttpPost("api/settings/risk-control")]
+    public IActionResult UpdateRiskControlSettings([FromBody] JsonElement body)
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+            return Unauthorized(new { success = false, message = "Not authenticated." });
+        if (!_auth.IsAdmin(sessionUser))
+            return StatusCode(403, new { success = false, message = "Admin only." });
+
+        try
+        {
+            bool? blockDuplicateIp = body.TryGetProperty("blockDuplicateIp", out var dup) ? dup.GetBoolean() : null;
+            var updated = _settingsService.UpdateRiskControl(blockDuplicateIp);
+            _logService.AddLog("risk_control", $"Updated risk control: blockDuplicateIp={updated.BlockDuplicateIp}", GetClientIp());
+            return Ok(new
+            {
+                success = true,
+                message = "Risk control settings saved.",
+                blockDuplicateIp = updated.BlockDuplicateIp,
+                duplicateIpErrorCode = RiskControlService.ErrorCodeDuplicateIp,
+            });
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "[WebAdmin] Request to {Path} failed.", Request.Path);
+            return BadRequest(new { success = false, message = "Invalid request: " + ex.GetType().Name + "." });
+        }
+    }
+
+    // ========== Large Room (100-player) API ==========
+
+    /// <summary>
+    /// GET /webadmin/api/settings/large-room
+    /// </summary>
+    [HttpGet("api/settings/large-room")]
+    public IActionResult GetLargeRoomSettings()
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+            return Unauthorized(new { success = false, message = "Not authenticated." });
+
+        var lr = _settingsService.GetLargeRoom();
+        return Ok(new
+        {
+            success = true,
+            enabled = lr.Enabled,
+            maxPlayersLimit = lr.MaxPlayersLimit,
+            packetSizeLimit = lr.PacketSizeLimit,
+            reactorHandshakeEnabled = lr.ReactorHandshakeEnabled,
+            enforceRequiredMods = lr.EnforceRequiredMods,
+            effectiveMaxPlayersCap = _settingsService.GetEffectiveMaxPlayersCap(),
+        });
+    }
+
+    /// <summary>
+    /// POST /webadmin/api/settings/large-room
+    /// </summary>
+    [HttpPost("api/settings/large-room")]
+    public IActionResult UpdateLargeRoomSettings([FromBody] JsonElement body)
+    {
+        var sessionUser = GetSessionUser();
+        if (sessionUser == null)
+            return Unauthorized(new { success = false, message = "Not authenticated." });
+        if (!_auth.IsAdmin(sessionUser))
+            return StatusCode(403, new { success = false, message = "Admin only." });
+
+        try
+        {
+            bool? enabled = body.TryGetProperty("enabled", out var en) ? en.GetBoolean() : null;
+            int? maxPlayersLimit = body.TryGetProperty("maxPlayersLimit", out var mp) ? mp.GetInt32() : null;
+            int? packetSizeLimit = body.TryGetProperty("packetSizeLimit", out var ps) ? ps.GetInt32() : null;
+            bool? reactorHandshakeEnabled = body.TryGetProperty("reactorHandshakeEnabled", out var rh) ? rh.GetBoolean() : null;
+            bool? enforceRequiredMods = body.TryGetProperty("enforceRequiredMods", out var rm) ? rm.GetBoolean() : null;
+
+            var updated = _settingsService.UpdateLargeRoom(enabled, maxPlayersLimit, packetSizeLimit, reactorHandshakeEnabled, enforceRequiredMods);
+            _logService.AddLog(
+                "large_room",
+                $"Updated large room settings: enabled={updated.Enabled}, maxPlayers={updated.MaxPlayersLimit}, packetSize={updated.PacketSizeLimit}, reactorHandshake={updated.ReactorHandshakeEnabled}, enforceMods={updated.EnforceRequiredMods}",
+                GetClientIp());
+            return Ok(new
+            {
+                success = true,
+                message = "Large room settings saved.",
+                enabled = updated.Enabled,
+                maxPlayersLimit = updated.MaxPlayersLimit,
+                packetSizeLimit = updated.PacketSizeLimit,
+                reactorHandshakeEnabled = updated.ReactorHandshakeEnabled,
+                enforceRequiredMods = updated.EnforceRequiredMods,
+                effectiveMaxPlayersCap = _settingsService.GetEffectiveMaxPlayersCap(),
+            });
+        }
+        catch (Exception ex)
+        {
             _logger.LogWarning(ex, "[WebAdmin] Request to {Path} failed.", Request.Path);
             return BadRequest(new { success = false, message = "Invalid request: " + ex.GetType().Name + "." });
         }
